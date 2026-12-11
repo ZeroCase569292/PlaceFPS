@@ -18,8 +18,8 @@ import net.minecraft.world.level.storage.LevelResource;
 import java.nio.file.Path;
 
 public final class PlaceFpsFabric implements ClientModInitializer {
-    static KeyMapping openKey;
-    static KeyMapping swapKey;
+    public static KeyMapping openKey;
+    public static KeyMapping swapKey;
     private static boolean initialized;
 
     @Override

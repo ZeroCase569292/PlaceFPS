@@ -1,0 +1,351 @@
+package dev.placefps.fabric.test;
+
+import dev.placefps.core.Place;
+import dev.placefps.core.PlaceFps;
+import dev.placefps.core.Profile;
+import dev.placefps.core.Settings;
+import dev.placefps.fabric.PlaceFpsFabric;
+import dev.placefps.fabric.PlaceScreen;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerConnection;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.server.level.ParticleStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Real in-game test for PlaceFPS on Fabric 26.3. Runs inside the actual Minecraft client
+ * (launched by Fabric's client gametest runner), joins a real singleplayer world and a real
+ * dedicated server, and checks the effects on the real game options.
+ */
+public final class PlaceFpsClientTest implements FabricClientGameTest {
+    private static final Logger LOG = LoggerFactory.getLogger("PlaceFPS-Test");
+    private final List<String> results = new ArrayList<>();
+    private int failures;
+
+    private interface Check { void run() throws Exception; }
+
+    private void check(String name, Check c) {
+        try {
+            c.run();
+            results.add("PASS " + name);
+            LOG.info("PLACEFPS-TEST PASS: {}", name);
+        } catch (Throwable t) {
+            failures++;
+            results.add("FAIL " + name + " -> " + t);
+            LOG.error("PLACEFPS-TEST FAIL: {}", name, t);
+        }
+    }
+
+    private static void expect(boolean ok, String what) {
+        if (!ok) throw new AssertionError(what);
+    }
+
+    private static PlaceFps mod() { return PlaceFps.get(); }
+
+    private static String dropKey(Minecraft mc) { return mc.options.keyDrop.saveString(); }
+
+    @Override
+    public void runTest(ClientGameTestContext ctx) {
+        System.setProperty("placefps.selftest", "true"); // enables the test-only lag switch
+        ctx.waitTicks(20);
+        check("mod initialised on client start", () -> expect(ctx.computeOnClient(mc -> mod() != null), "PlaceFps.get() is null"));
+        check("first run made a settings backup before changing anything", () -> {
+            Path backup = ctx.computeOnClient(mc -> mod().backupFile());
+            expect(Files.exists(backup), "missing " + backup);
+            expect(ctx.computeOnClient(mc -> mod().config.activeProfile.isEmpty()), "a profile was applied on first run");
+        });
+        check("five default profiles exist", () -> {
+            List<String> ids = ctx.computeOnClient(mc -> mod().config.profiles.stream().map(p -> p.id).toList());
+            expect(ids.containsAll(List.of("pvp", "regular", "pretty", "recording", "battery")), "got " + ids);
+        });
+        check("smart optimizer read real hardware and picked a tier", () -> {
+            List<String> report = ctx.computeOnClient(mc -> List.copyOf(mod().config.optimizer.report));
+            String tier = ctx.computeOnClient(mc -> mod().config.optimizer.tier);
+            report.forEach(l -> LOG.info("Optimizer: {}", l));
+            expect(!report.isEmpty() && !tier.isEmpty(), "empty optimizer report");
+            expect(report.stream().anyMatch(l -> l.startsWith("CPU threads: ") && !l.endsWith("unknown")), "CPU not detected");
+        });
+        check("Iris not installed is detected and nothing crashes", () ->
+                expect(!ctx.computeOnClient(mc -> mod().platform.irisInstalled()), "Iris reported as installed"));
+        check("hotkeys registered with no default conflicts", () -> {
+            String conflicts = ctx.computeOnClient(mc -> {
+                StringBuilder sb = new StringBuilder();
+                for (KeyMapping own : new KeyMapping[]{PlaceFpsFabric.openKey, PlaceFpsFabric.swapKey}) {
+                    for (KeyMapping other : mc.options.keyMappings) {
+                        if (other != own && !other.isUnbound() && other.same(own)) sb.append(own.getName()).append('=').append(other.getName()).append(' ');
+                    }
+                }
+                return sb.toString();
+            });
+            expect(conflicts.isEmpty(), "conflicts: " + conflicts);
+        });
+
+        // Configure two profiles with different keybinds and render distance.
+        ctx.runOnClient(mc -> {
+            Profile pvp = mod().config.profile("pvp");
+            pvp.settings.renderDistance = 6;
+            pvp.settings.keybinds.put("key.drop", "key.keyboard.g");
+            pvp.autoTune = false;
+            Profile reg = mod().config.profile("regular");
+            reg.settings.renderDistance = 10;
+            reg.settings.keybinds.put("key.drop", "key.keyboard.q");
+            reg.autoTune = false;
+            mod().save();
+        });
+
+        String worldKey;
+        TestWorldSave save;
+        try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+            sp.getConnection().waitForChunksRender();
+            ctx.waitTicks(20);
+            Place place = ctx.computeOnClient(mc -> mod().place());
+            worldKey = place.baseKey();
+            check("singleplayer join detected as a world place", () -> expect(place.kind == Place.Kind.WORLD && !place.id.isEmpty(), "place=" + place.baseKey()));
+            check("dimension detected", () -> expect("minecraft:overworld".equals(place.dimension), "dim=" + place.dimension));
+            ctx.runOnClient(mc -> mod().bind(worldKey, mod().config.profile("regular")));
+            save = sp.getWorldSave();
+        }
+        String serverKey;
+        try (TestDedicatedServerContext server = ctx.worldBuilder().createServer()) {
+            try (var conn = server.connect()) {
+                conn.waitForChunksRender();
+                ctx.waitTicks(20);
+                Place place = ctx.computeOnClient(mc -> mod().place());
+                serverKey = place.baseKey();
+                check("server join detected as a server place", () -> expect(place.kind == Place.Kind.SERVER, "place=" + place.baseKey()));
+                ctx.runOnClient(mc -> mod().bind(serverKey, mod().config.profile("pvp")));
+            }
+
+            // ---- Rejoin both places and prove auto-switch.
+            try (TestSingleplayerContext sp = save.open()) {
+                sp.getConnection().waitForChunksRender();
+                ctx.waitTicks(10);
+                check("rejoining the world auto-switches to Regular", () -> {
+                    expect("regular".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "active=" + ctx.computeOnClient(mc -> mod().config.activeProfile));
+                    expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 10, "render distance not 10");
+                    expect("key.keyboard.q".equals(ctx.computeOnClient(PlaceFpsClientTest::dropKey)), "drop key not Q");
+                });
+                check("join toast shows the profile name", () ->
+                        expect("Regular".equals(ctx.computeOnClient(mc -> mod().toastTitle)), "toast=" + ctx.computeOnClient(mc -> mod().toastTitle)));
+                ctx.takeScreenshot("placefps-join-toast-world");
+            }
+            try (var conn = server.connect()) {
+                conn.waitForChunksRender();
+                ctx.waitTicks(10);
+                check("rejoining the server auto-switches to PvP", () -> {
+                    expect("pvp".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "active=" + ctx.computeOnClient(mc -> mod().config.activeProfile));
+                    expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 6, "render distance not 6");
+                    expect("key.keyboard.g".equals(ctx.computeOnClient(PlaceFpsClientTest::dropKey)), "drop key not G");
+                });
+                ctx.takeScreenshot("placefps-join-toast-server");
+
+                check("swap hotkey switches PvP -> Regular -> PvP", () -> {
+                    ctx.getInput().pressKey(PlaceFpsFabric.swapKey);
+                    ctx.waitTicks(3);
+                    expect("regular".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "after 1st press");
+                    ctx.getInput().pressKey(PlaceFpsFabric.swapKey);
+                    ctx.waitTicks(3);
+                    expect("pvp".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "after 2nd press");
+                });
+
+                check("undo restores the settings from before the last switch", () -> {
+                    int before = ctx.computeOnClient(mc -> mc.options.renderDistance().get()); // PvP = 6
+                    ctx.runOnClient(mc -> mod().applyProfile(mod().config.profile("pretty"), false, "test"));
+                    int pretty = ctx.computeOnClient(mc -> mc.options.renderDistance().get());
+                    expect(pretty != before, "pretty did not change render distance");
+                    boolean undone = ctx.computeOnClient(mc -> mod().undo());
+                    expect(undone, "undo returned false");
+                    expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == before, "render distance not restored");
+                });
+
+                check("Pretty profile applies without Iris installed", () -> {
+                    ctx.runOnClient(mc -> mod().applyProfile(mod().config.profile("pretty"), false, "test"));
+                    ctx.waitTicks(5);
+                });
+
+                // ---- UI: open with the real hotkey, visit every tab, create a profile through the UI.
+                check("open key shows the PlaceFPS screen", () -> {
+                    ctx.getInput().pressKey(PlaceFpsFabric.openKey);
+                    ctx.waitForScreen(PlaceScreen.class);
+                    ctx.waitTicks(10);
+                    ctx.takeScreenshot("placefps-profiles");
+                });
+                String[] tabs = {"profiles", "place", "performance", "settings"};
+                for (int i = 0; i < tabs.length; i++) {
+                    int tab = i;
+                    check("tab " + tabs[i] + " opens", () -> {
+                        clickGui(ctx, tabX(ctx), tabY(ctx, tab));
+                        ctx.waitTicks(8);
+                        ctx.takeScreenshot("placefps-tab-" + tabs[tab]);
+                    });
+                }
+                check("save current settings as a new custom profile through the UI", () -> {
+                    clickGui(ctx, tabX(ctx), tabY(ctx, 0));
+                    ctx.waitTicks(5);
+                    int before = ctx.computeOnClient(mc -> mod().config.profiles.size());
+                    int[] r = panel(ctx);
+                    int side = 104, cx = r[0] + side + 8, cw = r[2] - side - 18;
+                    clickGui(ctx, cx + cw - 160 + 47, r[1] + 10 + 9); // "Save current" button
+                    ctx.waitTicks(5);
+                    ctx.getInput().holdControl();
+                    ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.getKey("key.keyboard.a"));
+                    ctx.getInput().releaseControl();
+                    for (int k = 0; k < 12; k++) ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.getKey("key.keyboard.backspace"));
+                    ctx.getInput().typeChars("My Test Profile");
+                    ctx.waitTicks(3);
+                    ctx.takeScreenshot("placefps-save-current");
+                    int w = ctx.computeOnClient(mc -> mc.getWindow().getGuiScaledWidth());
+                    int h = ctx.computeOnClient(mc -> mc.getWindow().getGuiScaledHeight());
+                    int mw = Math.min(w - 20, 280), mx = (w - mw) / 2, my = (h - 110) / 2;
+                    clickGui(ctx, mx + mw - 88 + 38, my + 110 - 28 + 9); // "Create"
+                    ctx.waitTicks(5);
+                    int after = ctx.computeOnClient(mc -> mod().config.profiles.size());
+                    expect(after == before + 1, "profiles " + before + " -> " + after);
+                    boolean named = ctx.computeOnClient(mc -> mod().config.profiles.stream().anyMatch(p -> p.name.startsWith("My Test Profile")));
+                    expect(named, "custom profile name not found");
+                    ctx.takeScreenshot("placefps-custom-profile-created");
+                });
+                check("duplicate and delete a custom profile", () -> {
+                    boolean ok = ctx.computeOnClient(mc -> {
+                        Profile mine = mod().config.profiles.stream().filter(p -> !p.builtIn).findFirst().orElseThrow();
+                        Profile copy = mod().duplicate(mine);
+                        boolean deleted = mod().delete(copy);
+                        return deleted && mod().config.profile(copy.id) == null && !mod().delete(mod().config.profile("pvp"));
+                    });
+                    expect(ok, "duplicate/delete failed");
+                });
+                ctx.setScreen(() -> null);
+                ctx.waitTicks(5);
+
+                // ---- FPS graph on the HUD.
+                check("HUD FPS graph renders", () -> {
+                    ctx.runOnClient(mc -> mod().config.hudGraph = true);
+                    ctx.waitTicks(60);
+                    float fps = ctx.computeOnClient(mc -> mod().meter.current());
+                    LOG.info("Measured FPS in test client: {}", fps);
+                    expect(fps > 0, "FPS meter not counting frames");
+                    ctx.takeScreenshot("placefps-hud-graph");
+                });
+
+                // ---- Lag-spike saver with real frames.
+                check("lag-spike saver lowers settings on a real FPS drop and restores later", () -> {
+                    ctx.runOnClient(mc -> {
+                        Profile p = mod().config.profile("regular");
+                        p.targetFps = 0;
+                        p.autoTune = false;
+                        p.settings.particles = "ALL";
+                        p.settings.entityDistance = 1.5;
+                        p.settings.renderDistance = 8;
+                        p.settings.maxFps = 260;
+                        p.settings.vsync = false;
+                        mod().config.lagSaver.enabled = true;
+                        mod().config.lagSaver.strength = 1;
+                        mod().applyProfile(p, false, "test");
+                    });
+                    ctx.waitTicks(20 * 16); // quiet period + 10 s of history
+                    float base = ctx.computeOnClient(mc -> mod().meter.average(40));
+                    LOG.info("Baseline FPS before lag: {}", base);
+                    expect(base >= 30, "baseline FPS too low on this machine to test (" + base + ")");
+                    PlaceFps.setTestFrameDelay(Math.max(40, Math.round(2000f / base)));
+                    ctx.waitTicks(40);
+                    boolean active = ctx.computeOnClient(mc -> mod().live.saverActive());
+                    String parts = ctx.computeOnClient(mc -> mc.options.particles().get().name());
+                    double ent = ctx.computeOnClient(mc -> mc.options.entityDistanceScaling().get());
+                    int rd = ctx.computeOnClient(mc -> mc.options.renderDistance().get());
+                    LOG.info("During lag: saver={} particles={} entity={} rd={}", active, parts, ent, rd);
+                    PlaceFps.setTestFrameDelay(0);
+                    expect(active, "saver did not trigger");
+                    expect(!parts.equals("ALL") && ent < 1.5 && rd < 8, "settings not lowered");
+                    ctx.waitTicks(20 * 40);
+                    boolean still = ctx.computeOnClient(mc -> mod().live.saverActive());
+                    int rd2 = ctx.computeOnClient(mc -> mc.options.renderDistance().get());
+                    String parts2 = ctx.computeOnClient(mc -> mc.options.particles().get().name());
+                    LOG.info("After recovery: saver={} rd={} particles={}", still, rd2, parts2);
+                    expect(!still && rd2 == 8 && parts2.equals("ALL"), "not fully restored");
+                });
+
+                // ---- Target FPS tuning with real frames.
+                check("target FPS tuning steps down gently (render distance first)", () -> {
+                    ctx.runOnClient(mc -> {
+                        Profile p = mod().config.profile("regular");
+                        p.targetFps = 1000; // unreachable on purpose
+                        p.autoTune = true;
+                        p.settings.renderDistance = 12;
+                        p.settings.entityDistance = 1.0;
+                        p.settings.particles = "ALL";
+                        mod().config.lagSaver.enabled = false;
+                        mod().applyProfile(p, false, "test");
+                    });
+                    List<Integer> rds = new ArrayList<>();
+                    for (int s = 0; s < 30; s++) {
+                        ctx.waitTicks(20);
+                        rds.add(ctx.computeOnClient(mc -> mc.options.renderDistance().get()));
+                    }
+                    LOG.info("Render distance each second: {}", rds);
+                    int changes = 0;
+                    for (int i = 1; i < rds.size(); i++) if (!rds.get(i).equals(rds.get(i - 1))) changes++;
+                    expect(rds.get(rds.size() - 1) < 12, "render distance never lowered");
+                    expect(changes <= 4, "changed too often: " + changes);
+                    expect(ctx.computeOnClient(mc -> mc.options.particles().get() == ParticleStatus.ALL), "particles touched before render distance");
+                });
+            }
+        }
+        check("config file is valid JSON on disk", () -> {
+            Path cfg = ctx.computeOnClient(mc -> mod().configFile());
+            String json = Files.readString(cfg);
+            expect(json.contains("\"profiles\"") && json.contains("\"bindings\""), "unexpected config");
+        });
+
+        try {
+            Path out = Path.of("placefps-test-results.txt");
+            Files.write(out, results);
+            LOG.info("PLACEFPS-TEST results written to {}", out.toAbsolutePath());
+        } catch (Exception e) {
+            LOG.error("could not write results", e);
+        }
+        results.forEach(r -> LOG.info("PLACEFPS-TEST {}", r));
+        if (failures > 0) throw new AssertionError(failures + " PlaceFPS in-game checks failed");
+    }
+
+    // ---- UI coordinate helpers (mirror MainScreenUi layout)
+
+    private static int[] panel(ClientGameTestContext ctx) {
+        int w = ctx.computeOnClient(mc -> mc.getWindow().getGuiScaledWidth());
+        int h = ctx.computeOnClient(mc -> mc.getWindow().getGuiScaledHeight());
+        int pw = Math.min(w - 16, 470), ph = Math.min(h - 16, 300);
+        return new int[]{(w - pw) / 2, (h - ph) / 2, pw, ph};
+    }
+
+    private static int tabX(ClientGameTestContext ctx) { return panel(ctx)[0] + 40; }
+
+    private static int tabY(ClientGameTestContext ctx, int i) { return panel(ctx)[1] + 38 + i * 23 + 10; }
+
+    private static void clickGui(ClientGameTestContext ctx, int guiX, int guiY) {
+        double scale = ctx.computeOnClient(mc -> (double) mc.getWindow().getGuiScale());
+        ctx.getInput().setCursorPos(guiX * scale + scale / 2, guiY * scale + scale / 2);
+        ctx.waitTick();
+        ctx.getInput().pressMouse(0);
+        ctx.waitTick();
+    }
+
+    @SuppressWarnings("unused")
+    private static Options options(Minecraft mc) { return mc.options; }
+
+    @SuppressWarnings("unused")
+    private static Settings snapshot() { return mod().platform.capture(); }
+
+    @SuppressWarnings("unused")
+    private static TestServerConnection unused() { return null; }
+}

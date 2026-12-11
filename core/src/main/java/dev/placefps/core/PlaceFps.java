@@ -327,8 +327,23 @@ public final class PlaceFps {
         return t;
     }
 
+    /** Test-only: extra milliseconds of delay per frame, to simulate real lag in automated in-game tests. */
+    private static volatile int testFrameDelayMs;
+
+    /** Only works when the system property placefps.selftest=true is set (never in normal play). */
+    public static void setTestFrameDelay(int ms) {
+        testFrameDelayMs = Boolean.getBoolean("placefps.selftest") ? Math.max(0, Math.min(500, ms)) : 0;
+    }
+
     /** Called once per rendered frame. Must stay cheap. */
     public void onFrame() {
+        if (testFrameDelayMs > 0) {
+            try {
+                Thread.sleep(testFrameDelayMs);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
         long now = System.nanoTime();
         meter.onFrame(now);
         if (now - lastLiveSample < 250_000_000L) return;

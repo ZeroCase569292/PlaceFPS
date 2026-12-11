@@ -1,0 +1,9 @@
+{
+	"schemaVersion": 1,
+	"id": "placefps-gametest",
+	"version": "1.0.0",
+	"name": "PlaceFPS in-game tests",
+	"environment": "client",
+	"entrypoints": { "fabric-client-gametest": ["dev.placefps.fabric.test.PlaceFpsClientTest"] },
+	"depends": { "placefps": "*" }
+}

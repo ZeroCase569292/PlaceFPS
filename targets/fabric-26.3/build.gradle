@@ -9,6 +9,16 @@ base { archivesName = 'placefps' }
 sourceSets.main.java.srcDir '../../core/src/main/java'
 sourceSets.main.resources.srcDir '../../common-resources'
 
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'placefps-gametest'
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
