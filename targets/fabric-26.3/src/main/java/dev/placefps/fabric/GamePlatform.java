@@ -63,7 +63,7 @@ public final class GamePlatform implements Platform {
         for (SoundSource src : SoundSource.values()) s.volumes.put(src.getName(), o.getSoundSourceOptionInstance(src).get());
         s.keybinds = new LinkedHashMap<>();
         for (KeyMapping k : o.keyMappings) if (!ownKey(k)) s.keybinds.put(k.getName(), k.saveString());
-        s.resourcePacks = new ArrayList<>(o.resourcePacks);
+        s.resourcePacks = userPacks(mc().getResourcePackRepository().getSelectedIds());
         s.shadersEnabled = irisInstalled() ? Reflect.irisShadersEnabled() : null;
         return s;
     }
@@ -114,23 +114,31 @@ public final class GamePlatform implements Platform {
         if (s.shadersEnabled != null && irisInstalled()) Reflect.irisSetShaders(s.shadersEnabled);
     }
 
+    /** Selected packs the player chose (packs the game or mods force on are left out), bottom to top. */
+    private static List<String> userPacks(java.util.Collection<String> ids) {
+        PackRepository repo = Minecraft.getInstance().getResourcePackRepository();
+        List<String> out = new ArrayList<>();
+        for (String id : ids) {
+            Pack p = repo.getPack(id);
+            if (p != null && !p.isRequired() && !out.contains(id)) out.add(id);
+        }
+        return out;
+    }
+
     private void applyPacks(List<String> wanted) {
         Minecraft mc = mc();
         Options o = mc.options;
         PackRepository repo = mc.getResourcePackRepository();
+        List<String> wantedUser = new ArrayList<>();
+        for (String id : wanted) if (repo.isAvailable(id)) wantedUser.add(id);
+        wantedUser = userPacks(wantedUser);
+        if (wantedUser.equals(userPacks(repo.getSelectedIds()))) return; // same packs: never reload
         List<String> target = new ArrayList<>();
-        for (String id : repo.getAvailableIds()) {
+        for (String id : repo.getSelectedIds()) {
             Pack p = repo.getPack(id);
-            if (p != null && p.isRequired() && !wanted.contains(id)) target.add(id);
+            if (p != null && p.isRequired()) target.add(id);
         }
-        for (String id : wanted) if (repo.isAvailable(id) && !target.contains(id)) target.add(id);
-        List<String> currentNonFixed = new ArrayList<>(o.resourcePacks);
-        List<String> wantedNonFixed = new ArrayList<>();
-        for (String id : target) {
-            Pack p = repo.getPack(id);
-            if (p != null && !p.isFixedPosition()) wantedNonFixed.add(id);
-        }
-        if (wantedNonFixed.equals(currentNonFixed)) return; // nothing changed: no reload
+        target.addAll(wantedUser);
         repo.setSelected(target);
         o.resourcePacks.clear();
         o.incompatibleResourcePacks.clear();
@@ -142,7 +150,7 @@ public final class GamePlatform implements Platform {
         }
         o.save();
         mc.reloadResourcePacks();
-        log("Resource packs changed, reloading");
+        log("Resource packs changed (" + wantedUser + "), reloading");
     }
 
     @Override
