@@ -103,10 +103,12 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
             pvp.settings.renderDistance = 6;
             pvp.settings.keybinds.put("key.drop", "key.keyboard.g");
             pvp.autoTune = false;
+            pvp.edited = true;
             Profile reg = mod().config.profile("regular");
             reg.settings.renderDistance = 10;
             reg.settings.keybinds.put("key.drop", "key.keyboard.q");
             reg.autoTune = false;
+            reg.edited = true;
             mod().save();
         });
 
@@ -127,7 +129,7 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
             ctx.waitTicks(10);
             check("rejoining the world auto-switches to Regular", () -> {
                 expect("regular".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "active=" + ctx.computeOnClient(mc -> mod().config.activeProfile));
-                expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 10, "render distance not 10");
+                expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 10, "render distance " + ctx.computeOnClient(mc -> mc.options.renderDistance().get()) + " not 10");
                 expect("key.keyboard.q".equals(ctx.computeOnClient(PlaceFpsClientTest::dropKey)), "drop key not Q");
             });
             check("join toast shows the profile name", () ->
@@ -149,7 +151,7 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
                 ctx.waitTicks(10);
                 check("rejoining the server auto-switches Regular -> PvP", () -> {
                     expect("pvp".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "active=" + ctx.computeOnClient(mc -> mod().config.activeProfile));
-                    expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 6, "render distance not 6");
+                    expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 6, "render distance " + ctx.computeOnClient(mc -> mc.options.renderDistance().get()) + " not 6");
                     expect("key.keyboard.g".equals(ctx.computeOnClient(PlaceFpsClientTest::dropKey)), "drop key not G");
                 });
                 ctx.takeScreenshot("placefps-join-toast-server");
@@ -161,7 +163,7 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
             ctx.waitTicks(10);
             check("rejoining the world after the server switches PvP -> Regular", () -> {
                 expect("regular".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "active=" + ctx.computeOnClient(mc -> mod().config.activeProfile));
-                expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 10, "render distance not 10");
+                expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 10, "render distance " + ctx.computeOnClient(mc -> mc.options.renderDistance().get()) + " not 10");
                 expect("key.keyboard.q".equals(ctx.computeOnClient(PlaceFpsClientTest::dropKey)), "drop key not Q");
             });
             {

@@ -352,7 +352,12 @@ public final class PlaceFps {
         live.sample(now, meter.current(), meter.average(20), meter.average(40), effectiveTarget(), playing);
         LiveTuning.Values v = live.effective();
         if (playing && (lastLive == null || !v.same(lastLive))) {
-            if (lastLive != null) platform.applyLive(v); // first sample only records the starting point
+            if (lastLive != null) { // first sample only records the starting point
+                platform.log("Live change: render " + lastLive.renderDistance + "->" + v.renderDistance
+                        + ", entity " + lastLive.entityDistance + "->" + v.entityDistance
+                        + ", particles " + lastLive.particles + "->" + v.particles + " (" + live.status() + ")");
+                platform.applyLive(v);
+            }
             lastLive = v.copy();
         }
         maybeCalibrate(now, playing);
