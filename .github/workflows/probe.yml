@@ -1,0 +1,27 @@
+name: probe
+on:
+  workflow_dispatch:
+    inputs:
+      target: { description: 'probe dir', default: 'fabric-26.3' }
+      java: { description: 'java', default: '25' }
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { java-version: '${{ inputs.java }}', distribution: 'temurin' }
+      - name: probe
+        working-directory: probe/${{ inputs.target }}
+        run: |
+          chmod +x gradlew
+          ./gradlew -q printCp > cp.txt 2>/dev/null || ./gradlew printCp
+          CP=$(grep '^CP=' cp.txt | sed 's/^CP=//')
+          echo "### JARS"; echo "$CP" | tr ':' '\n' | grep -Ei 'minecraft|fabric|neoforge|forge' | sed 's#.*/##' | sort | head -80
+          echo "### FABRIC_CLIENT_API_CLASSES"
+          for j in $(echo "$CP" | tr ':' '\n' | grep -i fabric); do unzip -Z1 "$j" 2>/dev/null | grep -E '^net/fabricmc/fabric/api/client/.*\.class$' | grep -v '\$' ; done | sort -u | head -300
+          echo "### MC_GUI_CLASSES"
+          for j in $(echo "$CP" | tr ':' '\n' | grep -iE 'minecraft'); do unzip -Z1 "$j" 2>/dev/null | grep -E '^net/minecraft/client/(gui/(components/[A-Za-z]+|[A-Za-z]+|render/[A-Za-z]+)|[A-Za-z]+|input/[A-Za-z]+)\.class$'; done | sort -u
+          echo "### JAVAP"
+          while read c; do echo "=== $c"; javap -public -cp "$CP" "$c" 2>&1 | head -400; done < ../classes.txt
+          if [ -f ../extra.txt ]; then while read c; do echo "=== $c"; javap -public -cp "$CP" "$c" 2>&1 | head -400; done < ../extra.txt; fi
