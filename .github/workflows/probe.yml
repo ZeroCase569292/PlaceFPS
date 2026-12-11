@@ -19,7 +19,7 @@ jobs:
           CP=$(grep '^CP=' cp.txt | sed 's/^CP=//')
           echo "### JARS"; echo "$CP" | tr ':' '\n' | grep -Ei 'minecraft|fabric|neoforge|forge' | sed 's#.*/##' | sort | head -80
           echo "### CLASSLIST"
-          for j in $(echo "$CP" | tr ':' '\n'); do case "$j" in *fabric-key*|*fabric-lifecycle*|*fabric-networking*|*fabric-rendering-v1*|*fabric-screen*|*minecraft-merged*|*neoforge*|*forge*) jar tf "$j" | grep -E '(fabricmc/fabric/api/client|renderpearl/api/device|neoforged/neoforge/client/event|minecraftforge/client/event|client/gui/components/toasts|blaze3d/systems)/[A-Za-z]+\.class$' ;; esac; done | sort -u
+          for j in $(echo "$CP" | tr ':' '\n'); do case "$j" in *fabric-client-gametest*|*fabric-key*|*fabric-lifecycle*|*fabric-networking*|*fabric-rendering-v1*|*fabric-screen*|*minecraft-merged*|*neoforge*|*forge*) jar tf "$j" | grep -E '(fabricmc/fabric/api/client/gametest/v1|fabricmc/fabric/api/client/gametest/v1/[a-z]+|renderpearl/api/device|neoforged/neoforge/client/event|minecraftforge/client/event|client/gui/components/toasts|blaze3d/systems)/[A-Za-z]+\.class$' ;; esac; done | sort -u
           echo "### FABRIC_CLIENT_API_CLASSES"
           for j in $(echo "$CP" | tr ':' '\n' | grep -i fabric); do unzip -Z1 "$j" 2>/dev/null | grep -E '^net/fabricmc/fabric/api/client/.*\.class$' | grep -v '\$' ; done | sort -u | head -300
           echo "### MC_GUI_CLASSES"
