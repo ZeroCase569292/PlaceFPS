@@ -46,10 +46,14 @@ public final class PlaceFpsFabric implements ClientModInitializer {
             }
             while (swapKey.consumeClick()) mod.swapHotkey();
             if (mc.level != null) mod.onDimension(mc.level.dimension().identifier().toString());
+            mod.onTick();
         });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("placefps", "hud"), (g, delta) -> {
             PlaceFps mod = PlaceFps.get();
-            if (mod != null) Hud.render(mod, new GfxImpl(g), g.guiWidth(), g.guiHeight(), false);
+            if (mod == null) return;
+            long t0 = System.nanoTime();
+            Hud.render(mod, new GfxImpl(g), g.guiWidth(), g.guiHeight(), false);
+            mod.addOwnNanos(System.nanoTime() - t0);
         });
     }
 

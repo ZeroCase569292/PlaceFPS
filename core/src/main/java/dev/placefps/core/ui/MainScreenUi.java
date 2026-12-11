@@ -664,7 +664,7 @@ public final class MainScreenUi {
         options[0] = "No profile";
         for (int i = 0; i < profiles.size(); i++) options[i + 1] = profiles.get(i).name;
 
-        int off = ui.beginScroll("place", x, top + 38, x + w, y + h, 4 * 26 + 30 + (mod.config.bindings.size() + 1) * 18 + 20);
+        int off = ui.beginScroll("place", x, top + 38, x + w, y + h, 4 * 26 + 30 + (mod.config.bindings.size() + 1) * 18 + 20 + 40);
         int ry = top + 38 - off;
         if (pl.kind != Place.Kind.NONE) {
             ry = bindRow(g, t, x, ry, w, pl.kind == Place.Kind.SERVER ? "This server" : "This world", pl.baseKey(), options, profiles);
@@ -675,6 +675,19 @@ public final class MainScreenUi {
             String match = mod.matchingBindingKey(pl);
             g.text(match == null ? "No binding matches here yet." : "Using: " + describeKey(match), x + 4, ry + 4, t.textFaint, false);
             ry += 18;
+            if (pl.kind == Place.Kind.SERVER) {
+                Draw.roundBordered(g, x, ry, x + w, ry + 34, 6, t.card, t.cardBorder);
+                Icons.GAUGE.draw(g, x + 8, ry + 7, 1, t.accent);
+                dev.placefps.core.ServerDetector.Guess d = mod.detected != null ? mod.detected : mod.lastGuess;
+                String type = !mod.config.detect.enabled ? "Server type detect is off (Settings)"
+                        : d == null || d.kind == dev.placefps.core.ServerDetector.Kind.UNKNOWN ? "Server type: not sure yet"
+                        : "Server type: " + d.kind.label;
+                g.text(g.trim(type, w - 30), x + 22, ry + 7, t.text, false);
+                String sub = match != null ? "Your pick above wins over detection here."
+                        : d == null ? "Checks the scoreboard every few seconds." : "Hint: " + d.reason;
+                g.text(g.trim(sub, w - 30), x + 22, ry + 19, t.textDim, false);
+                ry += 40;
+            }
         }
         // Fallback
         g.text("When nothing matches", x + 4, ry + 5, t.textDim, false);
@@ -796,7 +809,12 @@ public final class MainScreenUi {
             c.hudCorner = cornerIds[nci];
             mod.save();
         }
-        ry += 26;
+        ry += 24;
+        g.text("PlaceFPS itself uses " + String.format(Locale.ROOT, "%.3f", mod.ownCostMs()) + " ms per frame", x + 4, ry + 2, t.textFaint, false);
+        ry += 12;
+        g.text(mod.lastCompare.isEmpty() ? "Switch profiles while playing to see a measured before/after FPS."
+                : "Last measured switch: " + mod.lastCompare, x + 4, ry + 2, mod.lastCompare.isEmpty() ? t.textFaint : t.good, false);
+        ry += 18;
         g.text("FIRST-RUN DEFAULTS", x + 4, ry, t.accent, false);
         ry += 12;
         g.text("Nothing about your PC ever leaves your computer.", x + 4, ry + 2, t.textFaint, false);
@@ -928,7 +946,7 @@ public final class MainScreenUi {
         header(g, t, x, y, "Settings", "Saved to config/placefps.json");
         Config c = mod.config;
         int ctl = x + w - 150;
-        int off = ui.beginScroll("settings", x, y + 32, x + w, y + h, 12 * 22 + 40);
+        int off = ui.beginScroll("settings", x, y + 32, x + w, y + h, 12 * 22 + 40 + 9 * 22 + 40);
         int ry = y + 32 - off;
         g.text("Auto-switch when I join", x + 4, ry + 5, t.textDim, false);
         boolean as = ui.toggle("autosw", ctl, ry + 4, c.autoSwitch);
@@ -964,6 +982,7 @@ public final class MainScreenUi {
             }
         }
         ry += 28;
+        ry = detectAndBatterySettings(g, t, x, ry, w, ctl);
         g.text("SWAP HOTKEY", x + 4, ry, t.accent, false);
         ry += 12;
         g.text("The swap key toggles between these two. Change the key in Controls.", x + 4, ry + 2, t.textFaint, false);
@@ -996,6 +1015,65 @@ public final class MainScreenUi {
             modal = Modal.CONFIRM_RESTORE;
         }
         ui.endScroll();
+    }
+
+    private int profileCycle(String id, int x, int y, String current, java.util.function.Consumer<String> set) {
+        List<Profile> profiles = mod.config.profiles;
+        String[] names = new String[profiles.size() + 1];
+        names[0] = "Don't switch";
+        int idx = 0;
+        for (int i = 0; i < profiles.size(); i++) {
+            names[i + 1] = profiles.get(i).name;
+            if (profiles.get(i).id.equals(current)) idx = i + 1;
+        }
+        int n = ui.cycle(id, x, y, 150, 14, names, idx);
+        if (n != idx) {
+            set.accept(n == 0 ? "" : profiles.get(n - 1).id);
+            mod.save();
+        }
+        return n;
+    }
+
+    private int detectAndBatterySettings(Gfx g, Theme t, int x, int ry, int w, int ctl) {
+        Config c = mod.config;
+        g.text("AUTO-DETECT SERVER TYPE", x + 4, ry, t.accent, false);
+        ry += 12;
+        g.text("Reads the server name, MOTD and scoreboard. Your own pick for a server wins.", x + 4, ry + 2, t.textFaint, false);
+        ry += 14;
+        g.text("Detect server type", x + 4, ry + 5, t.textDim, false);
+        boolean de = ui.toggle("detect", ctl, ry + 4, c.detect.enabled);
+        if (de != c.detect.enabled) {
+            c.detect.enabled = de;
+            mod.save();
+        }
+        ry += 22;
+        g.text("PvP servers use", x + 4, ry + 5, t.textDim, false);
+        profileCycle("det-pvp", ctl, ry + 3, c.detect.pvp, v -> c.detect.pvp = v);
+        ry += 22;
+        g.text("Survival servers use", x + 4, ry + 5, t.textDim, false);
+        profileCycle("det-surv", ctl, ry + 3, c.detect.survival, v -> c.detect.survival = v);
+        ry += 22;
+        g.text("Creative / build servers use", x + 4, ry + 5, t.textDim, false);
+        profileCycle("det-crea", ctl, ry + 3, c.detect.creative, v -> c.detect.creative = v);
+        ry += 28;
+        g.text("LAPTOP BATTERY", x + 4, ry, t.accent, false);
+        ry += 12;
+        dev.placefps.core.PlaceFps.Power pw = mod.power;
+        String bs = pw == null ? "Battery status not available on this system"
+                : !pw.hasBattery() ? "No battery found (desktop, or full and plugged in)"
+                : "Battery " + pw.percent() + "%, " + (pw.onAC() ? "plugged in" : "on battery");
+        g.text(bs, x + 4, ry + 2, t.textFaint, false);
+        ry += 14;
+        g.text("Switch when unplugged", x + 4, ry + 5, t.textDim, false);
+        boolean be = ui.toggle("battery", ctl, ry + 4, c.battery.enabled);
+        if (be != c.battery.enabled) {
+            c.battery.enabled = be;
+            mod.save();
+        }
+        ry += 22;
+        g.text("On battery use", x + 4, ry + 5, t.textDim, false);
+        profileCycle("bat-prof", ctl, ry + 3, c.battery.profile, v -> c.battery.profile = v);
+        return ry + 28;
     }
 
     // ====================================================================== modals

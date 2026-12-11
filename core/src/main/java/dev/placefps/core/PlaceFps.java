@@ -44,7 +44,140 @@ public final class PlaceFps {
     public static PlaceFps init(Platform platform) {
         instance = new PlaceFps(platform);
         instance.load();
+        instance.startPowerWatcher();
         return instance;
+    }
+
+    // ---------------------------------------------------------------- laptop battery
+
+    /** Battery state. onAC is true when plugged in (or when there is no battery). */
+    public record Power(boolean hasBattery, boolean onAC, int percent) {}
+
+    /** Latest reading from the background watcher (null until known or when it cannot be read). */
+    public volatile Power power;
+    private boolean lastOnBattery;
+    private String beforeBatteryProfile = "";
+
+    private void startPowerWatcher() {
+        Thread t = new Thread(() -> {
+            while (true) {
+                Power p = Reflect.power();
+                if (p == null) return; // OSHI not available: feature stays off
+                power = p;
+                try {
+                    Thread.sleep(10_000);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+        }, "PlaceFPS battery watcher");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
+    }
+
+    public boolean onBatteryNow() {
+        Power p = power;
+        return config.battery.enabled && p != null && p.hasBattery() && !p.onAC();
+    }
+
+    private void checkPower() {
+        Power p = power;
+        if (p == null || !p.hasBattery()) return;
+        boolean onBattery = !p.onAC();
+        if (onBattery == lastOnBattery) return;
+        lastOnBattery = onBattery;
+        if (!config.battery.enabled) return;
+        if (onBattery) {
+            Profile bp = config.profile(config.battery.profile);
+            if (bp == null || bp.id.equals(config.activeProfile)) return;
+            beforeBatteryProfile = config.activeProfile;
+            applyProfile(bp, true, "Unplugged: on battery (" + p.percent() + "%)");
+        } else {
+            Profile back = desiredProfile(new StringBuilder());
+            if (back == null) back = config.profile(beforeBatteryProfile);
+            if (back != null && !back.id.equals(config.activeProfile)) applyProfile(back, true, "Plugged in: back to normal");
+        }
+    }
+
+    // ---------------------------------------------------------------- server-type detect
+
+    /** What the detector currently uses for this server (null = nothing detected yet). */
+    public ServerDetector.Guess detected;
+    /** The most recent raw guess, shown in the UI. */
+    public ServerDetector.Guess lastGuess;
+    private ServerDetector.Kind pendingKind = ServerDetector.Kind.UNKNOWN;
+    private int pendingCount;
+    private long lastDetectSwitch = Long.MIN_VALUE / 2;
+    private int ticks;
+
+    private boolean detectApplies() {
+        return config.detect.enabled && place.kind == Place.Kind.SERVER && matchingBindingKey(place) == null;
+    }
+
+    /** Called every client tick. Cheap: real work every 5 s. */
+    public void onTick() {
+        ticks++;
+        checkPower();
+        if (ticks % 100 == 0 && detectApplies() && platform.inWorld()) detectNow(System.nanoTime());
+    }
+
+    /** Re-reads the server hints. A new kind must be seen twice in a row and switches at most every 30 s. */
+    public void detectNow(long now) {
+        ServerDetector.Guess g = ServerDetector.guess(platform.serverSignals());
+        lastGuess = g;
+        if (g.kind == ServerDetector.Kind.UNKNOWN) {
+            pendingCount = 0;
+            return;
+        }
+        if (detected != null && detected.kind == g.kind) {
+            detected = g;
+            pendingCount = 0;
+            return;
+        }
+        if (g.kind == pendingKind) pendingCount++;
+        else {
+            pendingKind = g.kind;
+            pendingCount = 1;
+        }
+        if (pendingCount < 2 || now - lastDetectSwitch < 30 * LiveTuning.SEC) return;
+        detected = g;
+        lastDetectSwitch = now;
+        pendingCount = 0;
+        log("Detected server type: " + g);
+        if (onBatteryNow() || !config.autoSwitch) return;
+        Profile p = config.profile(config.detect.profileFor(g.kind));
+        if (p != null && !p.id.equals(config.activeProfile)) applyProfile(p, true, "Detected " + g.kind.label + " server: " + g.reason);
+        else if (config.showJoinToast) showToast("Detected " + g.kind.label, g.reason);
+    }
+
+    /** The profile that should be active here: battery > your choice for this place > detected type > fallback. */
+    public Profile desiredProfile(StringBuilder why) {
+        if (onBatteryNow()) {
+            Profile b = config.profile(config.battery.profile);
+            if (b != null) {
+                why.append("On battery");
+                return b;
+            }
+        }
+        String key = matchingBindingKey(place);
+        if (key != null) {
+            String where = place.kind == Place.Kind.SERVER ? "Server " + place.id : place.kind == Place.Kind.WORLD ? "World " + place.id : "";
+            why.append("Auto: ").append(where);
+            return config.profile(config.bindings.get(key));
+        }
+        if (detectApplies() && detected != null) {
+            Profile d = config.profile(config.detect.profileFor(detected.kind));
+            if (d != null) {
+                why.append("Detected ").append(detected.kind.label).append(" server: ").append(detected.reason);
+                return d;
+            }
+        }
+        if (place.kind != Place.Kind.NONE && !config.fallbackProfile.isEmpty()) {
+            why.append("Default profile");
+            return config.profile(config.fallbackProfile);
+        }
+        return null;
     }
 
     // ---------------------------------------------------------------- files
@@ -112,6 +245,12 @@ public final class PlaceFps {
     /** Applies a profile now. Saves an undo snapshot first. */
     public void applyProfile(Profile p, boolean showToast, String reason) {
         if (p == null) return;
+        long now0 = System.nanoTime();
+        // Before/after FPS: only when the FPS right now is a fair "before" (normal play, same place).
+        compareName = p.name;
+        // (the PlaceFPS screen may be open right now, so use the last normal-play reading from up to a minute ago)
+        compareBefore = platform.inWorld() && now0 - lastSteadyAt < 60 * LiveTuning.SEC && lastSteadyPlace.equals(place.baseKey()) ? lastSteadyFps : 0;
+        compareSince = now0;
         Settings before = platform.capture();
         if (!Files.exists(backupFile())) Config.saveSettings(backupFile(), before);
         Config.saveSettings(undoFile(), before);
@@ -257,6 +396,20 @@ public final class PlaceFps {
     /** Called when the player has joined a server or opened a singleplayer world. */
     public void onJoin(Place newPlace) {
         place = newPlace;
+        detected = null;
+        lastGuess = null;
+        pendingCount = 0;
+        pendingKind = ServerDetector.Kind.UNKNOWN;
+        if (detectApplies()) {
+            ServerDetector.Guess g = ServerDetector.guess(platform.serverSignals());
+            lastGuess = g;
+            if (g.kind != ServerDetector.Kind.UNKNOWN) {
+                detected = g;
+                pendingKind = g.kind;
+                lastDetectSwitch = System.nanoTime();
+                log("Detected server type on join: " + g);
+            }
+        }
         meter.reset();
         inWorldSince = System.nanoTime();
         live.quiet(inWorldSince, 10 * LiveTuning.SEC);
@@ -275,6 +428,9 @@ public final class PlaceFps {
     }
 
     public void onLeave() {
+        compareBefore = 0;
+        detected = null;
+        lastGuess = null;
         if (config.optimizer.measuredFps > 0) save(); // keep the real-FPS measurement for next time
         place = Place.NONE;
         inWorldSince = -1;
@@ -282,15 +438,17 @@ public final class PlaceFps {
     }
 
     private void autoSwitch(boolean joined) {
-        if (!config.autoSwitch) return;
-        Profile p = profileFor(place);
+        if (!config.autoSwitch && !onBatteryNow()) return;
+        StringBuilder why = new StringBuilder();
+        Profile p = desiredProfile(why);
         if (p == null) {
             syncLiveConfig();
             return;
         }
         if (p.id.equals(config.activeProfile) && !joined) return;
-        String where = place.kind == Place.Kind.SERVER ? "Server " + place.id : place.kind == Place.Kind.WORLD ? "World " + place.id : "";
-        applyProfile(p, true, joined ? "Auto: " + where : "Auto: " + Place.prettyDimension(place.dimension));
+        String reason = why.toString();
+        if (!joined && reason.startsWith("Auto: ")) reason = "Auto: " + Place.prettyDimension(place.dimension);
+        applyProfile(p, true, reason);
     }
 
     /** Hotkey: toggles between the two swap profiles. */
@@ -336,6 +494,36 @@ public final class PlaceFps {
         testFrameDelayMs = Boolean.getBoolean("placefps.selftest") ? Math.max(0, Math.min(500, ms)) : 0;
     }
 
+    // ---------------------------------------------------------------- before/after FPS + own cost
+
+    private String compareName = "";
+    private float compareBefore;
+    private long compareSince;
+    /** Last real before/after result, e.g. "Regular: 26 -> 41 FPS (+58%)". Empty until one was measured. */
+    public String lastCompare = "";
+    public float lastCompareBefore, lastCompareAfter;
+    private double ownNanosAvg;
+
+    /** Average time PlaceFPS itself takes per frame (frame logic + HUD drawing), in milliseconds. */
+    public double ownCostMs() { return ownNanosAvg / 1_000_000.0; }
+
+    /** Loader adapters report how long drawing the HUD graph/toast took. */
+    public void addOwnNanos(long nanos) { ownNanosAvg += (nanos - ownNanosAvg) * 0.01; }
+
+    private void checkCompare(long now) {
+        if (compareBefore <= 0 || now - compareSince < 15 * LiveTuning.SEC || !live.steady(now)) return;
+        float after = meter.average(40);
+        float before = compareBefore;
+        compareBefore = 0;
+        if (after <= 0) return;
+        int pct = Math.round((after - before) / before * 100);
+        lastCompareBefore = before;
+        lastCompareAfter = after;
+        lastCompare = compareName + ": " + Math.round(before) + " -> " + Math.round(after) + " FPS (" + (pct >= 0 ? "+" : "") + pct + "%)";
+        log("Measured after switching to " + lastCompare);
+        if (config.showJoinToast) showToast(Math.round(before) + " -> " + Math.round(after) + " FPS", compareName + " (" + (pct >= 0 ? "+" : "") + pct + "%, measured)");
+    }
+
     /** Called once per rendered frame. Must stay cheap. */
     public void onFrame() {
         if (testFrameDelayMs > 0) {
@@ -347,7 +535,10 @@ public final class PlaceFps {
         }
         long now = System.nanoTime();
         meter.onFrame(now);
-        if (now - lastLiveSample < 250_000_000L) return;
+        if (now - lastLiveSample < 250_000_000L) {
+            addOwnNanos(System.nanoTime() - now);
+            return;
+        }
         lastLiveSample = now;
         boolean playing = platform.inWorld() && !platform.screenOpen();
         live.sample(now, meter.current(), meter.average(20), meter.average(40), effectiveTarget(), playing);
@@ -365,11 +556,19 @@ public final class PlaceFps {
         if (playing && lastLive != null && now - lastMeasure >= 5 * LiveTuning.SEC && live.steady(now)) {
             lastMeasure = now;
             config.optimizer.measuredFps = meter.average(40);
+            lastSteadyFps = config.optimizer.measuredFps;
+            lastSteadyAt = now;
+            lastSteadyPlace = place.baseKey();
             config.optimizer.measuredRenderDistance = lastLive.renderDistance;
         }
+        if (playing) checkCompare(now);
+        addOwnNanos(System.nanoTime() - now);
     }
 
     private long lastMeasure;
+    private float lastSteadyFps;
+    private long lastSteadyAt = Long.MIN_VALUE / 2;
+    private String lastSteadyPlace = "";
 
     /** Real FPS measured while playing normally (kept between sessions). */
     public SmartOptimizer.Measurement measurement() {

@@ -57,6 +57,37 @@ public final class Reflect {
         return "";
     }
 
+    // ------------------------------------------------------------------ battery (OSHI ships with Minecraft)
+
+    private static Object oshiHal;
+
+    /** Reads laptop battery state through OSHI. Slow-ish: call from a background thread. Null if unavailable. */
+    public static PlaceFps.Power power() {
+        try {
+            if (oshiHal == null) {
+                Object si = Class.forName("oshi.SystemInfo").getConstructor().newInstance();
+                oshiHal = Class.forName("oshi.SystemInfo").getMethod("getHardware").invoke(si);
+            }
+            Class<?> hal = Class.forName("oshi.hardware.HardwareAbstractionLayer");
+            Class<?> ps = Class.forName("oshi.hardware.PowerSource");
+            java.util.List<?> sources = (java.util.List<?>) hal.getMethod("getPowerSources").invoke(oshiHal);
+            boolean battery = false, online = true;
+            double best = 0;
+            for (Object s : sources) {
+                double pct = ((Number) ps.getMethod("getRemainingCapacityPercent").invoke(s)).doubleValue();
+                if (pct <= 0) continue; // desktops report no usable battery
+                battery = true;
+                best = Math.max(best, pct);
+                boolean on = (Boolean) ps.getMethod("isPowerOnLine").invoke(s);
+                boolean discharging = (Boolean) ps.getMethod("isDischarging").invoke(s);
+                if (!on || discharging) online = false;
+            }
+            return new PlaceFps.Power(battery, !battery || online, (int) Math.round(best * 100));
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     // ------------------------------------------------------------------ Iris (optional)
 
     private static Object irisConfig() {

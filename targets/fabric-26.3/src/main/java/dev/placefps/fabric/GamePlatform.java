@@ -6,6 +6,7 @@ import dev.placefps.core.LiveTuning;
 import dev.placefps.core.Optimizer;
 import dev.placefps.core.Platform;
 import dev.placefps.core.Reflect;
+import dev.placefps.core.ServerDetector;
 import dev.placefps.core.Settings;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.CloudStatus;
@@ -220,6 +221,38 @@ public final class GamePlatform implements Platform {
     }
 
     @Override public void toast(String title, String message) {}
+
+    @Override
+    public ServerDetector.Signals serverSignals() {
+        ServerDetector.Signals s = new ServerDetector.Signals();
+        Minecraft mc = mc();
+        try {
+            net.minecraft.client.multiplayer.ServerData sd = mc.getCurrentServer();
+            if (sd != null) {
+                s.address = sd.ip == null ? "" : sd.ip;
+                s.listName = sd.name == null ? "" : sd.name;
+                s.motd = sd.motd == null ? "" : sd.motd.getString();
+            }
+            if (mc.gameMode != null && mc.gameMode.getPlayerMode() != null) s.gameMode = mc.gameMode.getPlayerMode().name().toLowerCase(Locale.ROOT);
+            if (mc.level != null) {
+                net.minecraft.world.scores.Scoreboard board = mc.level.getScoreboard();
+                net.minecraft.world.scores.Objective side = board.getDisplayObjective(net.minecraft.world.scores.DisplaySlot.SIDEBAR);
+                if (side != null) {
+                    s.sidebarTitle = side.getDisplayName().getString();
+                    int n = 0;
+                    for (net.minecraft.world.scores.PlayerScoreEntry e : board.listPlayerScores(side)) {
+                        if (n++ >= 15) break;
+                        Component line = e.display() != null ? e.display()
+                                : net.minecraft.world.scores.PlayerTeam.formatNameForTeam(board.getPlayersTeam(e.owner()), e.ownerName());
+                        s.sidebarLines.add(line.getString());
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            log("Could not read server hints: " + e);
+        }
+        return s;
+    }
 
     @Override public boolean inWorld() { return mc().level != null && mc().player != null; }
 

@@ -44,6 +44,31 @@ public final class Config {
 
     public LagSaverSettings lagSaver = new LagSaverSettings();
     public OptimizerState optimizer = new OptimizerState();
+    public DetectSettings detect = new DetectSettings();
+    public BatterySettings battery = new BatterySettings();
+
+    /** Server-type auto-detect: which profile each kind of server gets (only where you did not pick one). */
+    public static final class DetectSettings {
+        public boolean enabled = true;
+        public String pvp = "pvp";
+        public String survival = "regular";
+        public String creative = "pretty";
+
+        public String profileFor(ServerDetector.Kind k) {
+            return switch (k) {
+                case PVP -> pvp;
+                case SURVIVAL -> survival;
+                case CREATIVE -> creative;
+                default -> "";
+            };
+        }
+    }
+
+    /** Laptop: switch profile when the charger is unplugged, and back when plugged in. */
+    public static final class BatterySettings {
+        public boolean enabled = true;
+        public String profile = "battery";
+    }
 
     public static final class LagSaverSettings {
         public boolean enabled = true;
@@ -78,6 +103,12 @@ public final class Config {
         lagSaver.strength = Math.max(0, Math.min(2, lagSaver.strength));
         if (optimizer == null) optimizer = new OptimizerState();
         if (optimizer.report == null) optimizer.report = new ArrayList<>();
+        if (detect == null) detect = new DetectSettings();
+        if (detect.pvp == null) detect.pvp = "";
+        if (detect.survival == null) detect.survival = "";
+        if (detect.creative == null) detect.creative = "";
+        if (battery == null) battery = new BatterySettings();
+        if (battery.profile == null) battery.profile = "";
         if (hudCorner == null) hudCorner = "TOP_LEFT";
         if (fallbackProfile == null) fallbackProfile = "";
         if (activeProfile == null) activeProfile = "";

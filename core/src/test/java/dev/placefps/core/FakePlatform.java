@@ -88,6 +88,10 @@ class FakePlatform implements Platform {
 
     @Override public void toast(String title, String message) {}
     @Override public boolean inWorld() { return inWorld; }
+
+    ServerDetector.Signals signals = new ServerDetector.Signals();
+
+    @Override public ServerDetector.Signals serverSignals() { return signals; }
     @Override public boolean screenOpen() { return false; }
     @Override public void log(String message) { logs.add(message); }
 }

@@ -71,6 +71,9 @@ public interface Platform {
 
     boolean inWorld();
 
+    /** What the client can see about the current server (address, MOTD, sidebar scoreboard, game mode). */
+    ServerDetector.Signals serverSignals();
+
     boolean screenOpen();
 
     void log(String message);
