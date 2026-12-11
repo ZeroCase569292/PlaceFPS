@@ -1,0 +1,34 @@
+name: probe-multi
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mc: '1.20.1', api: '0.92.13+1.20.1', dir: fabric-remap, java: '21' }
+          - { mc: '1.20.4', api: '0.97.3+1.20.4', dir: fabric-remap, java: '21' }
+          - { mc: '1.20.6', api: '0.100.8+1.20.6', dir: fabric-remap, java: '21' }
+          - { mc: '1.21.1', api: '0.116.19+1.21.1', dir: fabric-remap, java: '21' }
+          - { mc: '1.21.4', api: '0.119.4+1.21.4', dir: fabric-remap, java: '21' }
+          - { mc: '1.21.5', api: '0.128.2+1.21.5', dir: fabric-remap, java: '21' }
+          - { mc: '1.21.8', api: '0.136.1+1.21.8', dir: fabric-remap, java: '21' }
+          - { mc: '1.21.11', api: '0.141.7+1.21.11', dir: fabric-remap, java: '21' }
+          - { mc: '26.1', api: '0.145.1+26.1', dir: fabric-26.3, java: '25' }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { java-version: '${{ matrix.java }}', distribution: 'temurin' }
+      - name: probe ${{ matrix.mc }}
+        working-directory: probe/${{ matrix.dir }}
+        run: |
+          chmod +x gradlew
+          ./gradlew -q printCp -Pminecraft_version=${{ matrix.mc }} -Pfabric_api_version=${{ matrix.api }} > cp.txt || ./gradlew printCp -Pminecraft_version=${{ matrix.mc }} -Pfabric_api_version=${{ matrix.api }}
+          CP=$(grep '^CP=' cp.txt | sed 's/^CP=//')
+          mkdir -p $GITHUB_WORKSPACE/probe-out
+          OUT=$GITHUB_WORKSPACE/probe-out/${{ matrix.mc }}.txt
+          echo "$CP" | tr ':' '\n' | sed 's#.*/##' | grep -iE 'minecraft|fabric-api-' > $OUT
+          while read c; do echo "=== $c"; javap -public -cp "$CP" "$c" 2>&1 | head -500; done < ../multi-classes.txt >> $OUT
+      - uses: actions/upload-artifact@v7
+        with: { name: 'probe-${{ matrix.mc }}', path: probe-out/ }
