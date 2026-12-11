@@ -69,6 +69,11 @@ public final class ServerDetector {
             new Rule("builders", Kind.CREATIVE, 2),
     };
 
+    static {
+        // Longest phrase first, so "final kills" wins over "kills" and "survival games" over "survival".
+        java.util.Arrays.sort(RULES, (a, b) -> b.word.length() - a.word.length());
+    }
+
     /** Removes colour codes and odd characters, lowercases, and pads with spaces for word matching. */
     static String clean(String s) {
         if (s == null) return " ";
@@ -85,10 +90,10 @@ public final class ServerDetector {
         Map<Kind, Integer> score = new EnumMap<>(Kind.class);
         String[] reason = new String[Kind.values().length];
         int[] best = new int[Kind.values().length];
-        addText(score, reason, best, clean(s.sidebarTitle), 3, "scoreboard says \"" + trim(s.sidebarTitle) + "\"");
+        addText(score, reason, best, clean(s.sidebarTitle), 4, "scoreboard says \"" + trim(s.sidebarTitle) + "\"");
         StringBuilder lines = new StringBuilder();
         for (String l : s.sidebarLines) lines.append(' ').append(l);
-        addText(score, reason, best, clean(lines.toString()), 2, "scoreboard shows \"%s\"");
+        addText(score, reason, best, clean(lines.toString()), 3, "scoreboard shows \"%s\"");
         addText(score, reason, best, clean(s.motd), 2, "server message mentions \"%s\"");
         addText(score, reason, best, clean(s.listName), 2, "server name mentions \"%s\"");
         addText(score, reason, best, clean(s.address), 2, "address mentions \"%s\"");
@@ -116,7 +121,7 @@ public final class ServerDetector {
         for (Rule r : RULES) {
             if (has(t, r.word)) {
                 add(score, reason, best, r.kind, r.weight * sourceWeight, why.contains("%s") ? String.format(why, r.word) : why);
-                t = t.replace(r.word, " "); // "survival games" must not also count as "survival"
+                t = t.replace(" " + r.word + " ", " ").replace(" " + r.word + "s ", " "); // count each phrase once
             }
         }
     }

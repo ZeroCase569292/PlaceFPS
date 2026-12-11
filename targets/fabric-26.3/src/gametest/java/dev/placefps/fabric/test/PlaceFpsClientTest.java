@@ -356,8 +356,92 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
                     expect(changes <= 4, "changed too often: " + changes);
                     expect(ctx.computeOnClient(mc -> mc.options.particles().get() == ParticleStatus.ALL), "particles touched before render distance");
                 });
+
+                // ---- Real FPS boost: Minecraft's default video settings vs. a PlaceFPS optimized profile, same spot.
+                check("optimized profile really raises FPS vs Minecraft default settings", () -> {
+                    ctx.runOnClient(mc -> {
+                        mod().config.lagSaver.enabled = false;
+                        mod().syncLiveConfig();
+                        Profile v = new Profile("custom-vanilla", "Minecraft defaults", false);
+                        v.targetFps = 0;
+                        v.autoTune = false;
+                        v.settings.renderDistance = 12;
+                        v.settings.entityDistance = 1.0;
+                        v.settings.particles = "ALL";
+                        v.settings.graphics = "FANCY";
+                        v.settings.clouds = "FANCY";
+                        v.settings.maxFps = 120;
+                        v.settings.vsync = true;
+                        mod().config.profiles.add(v);
+                        mod().applyProfile(v, false, "benchmark");
+                    });
+                    ctx.waitTicks(20 * 30);
+                    float vanilla = ctx.computeOnClient(mc -> mod().meter.average(40));
+                    ctx.runOnClient(mc -> {
+                        Profile o = mod().config.profile("regular");
+                        mod().optimizeProfile(o, dev.placefps.core.SmartOptimizer.Style.BALANCED);
+                        o.autoTune = false; // first: optimizer picks only, no live tuning
+                        mod().applyProfile(o, true, "benchmark");
+                    });
+                    ctx.waitTicks(20 * 30);
+                    float optimized = ctx.computeOnClient(mc -> mod().meter.average(40));
+                    String cmp = ctx.computeOnClient(mc -> mod().lastCompare);
+                    double cost = ctx.computeOnClient(mc -> mod().ownCostMs());
+                    ctx.takeScreenshot("placefps-fps-result-toast");
+                    LOG.info("FPS BENCHMARK (software renderer, same spot): Minecraft defaults {} FPS -> PlaceFPS Balanced {} FPS ({}%)",
+                            Math.round(vanilla), Math.round(optimized), Math.round((optimized - vanilla) / vanilla * 100));
+                    LOG.info("Before/after shown to the player: {}", cmp);
+                    LOG.info("PlaceFPS own cost per frame: {} ms", String.format(java.util.Locale.ROOT, "%.4f", cost));
+                    expect(optimized > vanilla * 1.1, "no real boost: " + vanilla + " -> " + optimized);
+                    expect(!cmp.isEmpty(), "before/after result was not measured");
+                    expect(cost < 0.5, "PlaceFPS itself costs " + cost + " ms per frame");
+                });
             }
         }
+
+        // ---- Server type auto-detect through a real server scoreboard (no binding for this server).
+        try (TestDedicatedServerContext server = ctx.worldBuilder().createServer()) {
+            try (var conn = server.connect()) {
+                conn.waitForChunksRender();
+                ctx.runOnClient(mc -> {
+                    mod().bind(mod().place().baseKey(), null);
+                    mod().applyProfile(mod().config.profile("pretty"), false, "test");
+                });
+                ctx.waitTicks(40);
+                check("server with no hints is not guessed", () ->
+                        expect(ctx.computeOnClient(mc -> mod().detected == null), "guessed " + ctx.computeOnClient(mc -> String.valueOf(mod().detected))));
+                server.runCommand("scoreboard objectives add placefps_test dummy \"BED WARS\"");
+                server.runCommand("scoreboard objectives setdisplay sidebar placefps_test");
+                server.runCommand("scoreboard players set Kills placefps_test 3");
+                check("Bed Wars scoreboard is detected as PvP and switches to the PvP profile", () -> {
+                    ctx.waitFor(mc -> "pvp".equals(mod().config.activeProfile), 20 * 30);
+                    String toast = ctx.computeOnClient(mc -> mod().toastText);
+                    LOG.info("Detect toast: {} / {}", ctx.computeOnClient(mc -> mod().toastTitle), toast);
+                    ctx.takeScreenshot("placefps-detect-pvp-toast");
+                    expect(toast.startsWith("Detected PvP server"), "toast=" + toast);
+                });
+                server.runCommand("scoreboard objectives modify placefps_test displayname \"SURVIVAL SMP\"");
+                server.runCommand("scoreboard players reset Kills placefps_test");
+                server.runCommand("scoreboard players set Balance placefps_test 100");
+                check("moving to a survival scoreboard switches to Regular (after the 30 s anti-flip wait)", () -> {
+                    ctx.waitFor(mc -> "regular".equals(mod().config.activeProfile), 20 * 60);
+                    ctx.takeScreenshot("placefps-detect-survival-toast");
+                });
+                ctx.runOnClient(mc -> mc.gui.setScreen(new PlaceScreen()));
+                ctx.waitTicks(5);
+                clickGui(ctx, tabX(ctx), tabY(ctx, 1));
+                ctx.waitTicks(10);
+                ctx.takeScreenshot("placefps-place-tab-detect");
+                ctx.setScreen(() -> null);
+                ctx.waitTicks(5);
+            }
+        }
+        check("battery watcher runs without errors (this test machine has no battery)", () -> {
+            var pw = ctx.computeOnClient(mc -> mod().power);
+            LOG.info("Battery reading on test machine: {}", pw);
+            expect(pw == null || !pw.hasBattery() || pw.percent() > 0, "odd reading " + pw);
+            expect(!ctx.computeOnClient(mc -> mod().onBatteryNow()) || pw.hasBattery(), "on battery without a battery");
+        });
         check("config file is valid JSON on disk", () -> {
             Path cfg = ctx.computeOnClient(mc -> mod().configFile());
             String json = Files.readString(cfg);
