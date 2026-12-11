@@ -57,6 +57,9 @@ public final class Config {
         /** Human readable lines describing what the optimizer measured and picked. Shown in the UI. */
         public List<String> report = new ArrayList<>();
         public String tier = "";
+        /** Last real FPS measured during normal play, and the render distance it was measured at. */
+        public float measuredFps;
+        public int measuredRenderDistance;
     }
 
     public Profile profile(String id) {

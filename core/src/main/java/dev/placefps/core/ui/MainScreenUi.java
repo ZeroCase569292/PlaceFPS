@@ -339,6 +339,7 @@ public final class MainScreenUi {
         int ry = top - off;
         int lx = x + 4, ctl = x + w - 150, cw = 140;
 
+        ry = optimizerCard(g, t, "editopt", x, ry + 2, w, p, false) + 6;
         ry = section(g, t, "Performance", x, ry);
         ry = row(g, t, "Target FPS", lx, ry, w, () -> {});
         int ti = targetIndex(p.targetFps);
@@ -447,7 +448,7 @@ public final class MainScreenUi {
 
     private int editContentHeight(Settings s) {
         int rows = 12 + 5 + s.volumes.size() + 1 + 1 + 1 + 1 + (editing != null && targetIndex(editing.targetFps) == TARGETS.length - 1 ? 1 : 0);
-        return rows * 20 + 7 * 22 + 12;
+        return rows * 20 + 7 * 22 + 12 + (editing != null ? optimizerCardHeight(editing) + 8 : 0);
     }
 
     private static int targetIndex(int target) {
@@ -738,6 +739,8 @@ public final class MainScreenUi {
 
     // ====================================================================== performance tab
 
+    private String perfOptProfile = "";
+
     private void drawPerformance(Gfx g, Theme t, int x, int y, int w, int h) {
         header(g, t, x, y, "Performance", mod.live.status());
         Config c = mod.config;
@@ -752,9 +755,24 @@ public final class MainScreenUi {
         stat(g, t, x + w / 2, sy, "1% low", Math.round(mod.meter.low()));
         statText(g, t, x + 3 * w / 4, sy, "Target", target > 0 ? target + "" : "Off");
 
-        int off = ui.beginScroll("perf", x, sy + 26, x + w, y + h, 6 * 22 + 30 + c.optimizer.report.size() * 11 + 40);
+        Profile optP = c.profile(perfOptProfile);
+        if (optP == null) optP = mod.activeProfile() != null ? mod.activeProfile() : c.profiles.get(0);
+        perfOptProfile = optP.id;
+        int off = ui.beginScroll("perf", x, sy + 26, x + w, y + h, 6 * 22 + 30 + c.optimizer.report.size() * 11 + 40 + optimizerCardHeight(optP) + 26);
         int ry = sy + 26 - off;
         int ctl = x + w - 150;
+        // which profile to optimize
+        g.text("Optimize profile", x + 4, ry + 5, t.textDim, false);
+        String[] names = new String[c.profiles.size()];
+        int pi = 0;
+        for (int i = 0; i < names.length; i++) {
+            names[i] = c.profiles.get(i).name;
+            if (c.profiles.get(i).id.equals(optP.id)) pi = i;
+        }
+        int npi = ui.cycle("perf-optprof", ctl, ry + 3, 150, 14, names, pi);
+        if (npi != pi) perfOptProfile = c.profiles.get(npi).id;
+        ry += 20;
+        ry = optimizerCard(g, t, "perfopt", x, ry, w, optP, true) + 8;
         g.text("Lag-spike saver", x + 4, ry + 5, t.textDim, false);
         boolean ls = ui.toggle("lagsaver", ctl, ry + 4, c.lagSaver.enabled);
         String[] strengths = {"Gentle", "Normal", "Strong"};
@@ -779,11 +797,11 @@ public final class MainScreenUi {
             mod.save();
         }
         ry += 26;
-        g.text("SMART OPTIMIZER", x + 4, ry, t.accent, false);
+        g.text("FIRST-RUN DEFAULTS", x + 4, ry, t.accent, false);
         ry += 12;
-        g.text("Picks defaults from your PC and real FPS. Stays on this PC.", x + 4, ry + 2, t.textFaint, false);
+        g.text("Nothing about your PC ever leaves your computer.", x + 4, ry + 2, t.textFaint, false);
         ry += 14;
-        g.text("Use optimizer for built-in profiles", x + 4, ry + 5, t.textDim, false);
+        g.text("Auto-pick built-in profile values", x + 4, ry + 5, t.textDim, false);
         boolean oe = ui.toggle("optim", ctl, ry + 4, c.optimizer.enabled);
         if (oe != c.optimizer.enabled) {
             c.optimizer.enabled = oe;
@@ -800,6 +818,99 @@ public final class MainScreenUi {
         }
         g.text("Profiles you edited are never changed by the optimizer.", x + 8, ry + 4, t.textFaint, false);
         ui.endScroll();
+    }
+
+    // ---------------------------------------------------------------- smart optimizer card
+
+    private final java.util.Map<String, dev.placefps.core.SmartOptimizer.Style> optStyles = new java.util.HashMap<>();
+    private dev.placefps.core.SmartOptimizer.Result optResult;
+    private String optResultFor;
+    private Profile optBefore;
+    private String pcLine;
+    private int pcScore = -1;
+
+    private dev.placefps.core.SmartOptimizer.Style optStyle(Profile p) {
+        return optStyles.computeIfAbsent(p.id, k -> dev.placefps.core.SmartOptimizer.Style.guess(p));
+    }
+
+    private int optimizerCardHeight(Profile p) {
+        int h = 74;
+        if (optResult != null && p.id.equals(optResultFor)) h += 6 + Math.max(1, Math.min(8, optResult.changes.size())) * 10;
+        return h;
+    }
+
+    /**
+     * The "Smart optimizer" card: shows what was detected about this PC and the real FPS measured,
+     * lets the player pick a style, and rewrites the profile's performance settings.
+     * @param apply apply the profile right after optimizing (Performance tab); the editor only edits
+     */
+    private int optimizerCard(Gfx g, Theme t, String id, int x, int y, int w, Profile p, boolean apply) {
+        if (pcScore < 0) {
+            List<String> why = new ArrayList<>();
+            pcScore = dev.placefps.core.SmartOptimizer.score(mod.hardware(), why);
+            dev.placefps.core.Optimizer.Hardware hw = mod.hardware();
+            pcLine = (hw.gpu == null || hw.gpu.isEmpty() ? "Unknown graphics" : hw.gpu)
+                    + "  |  " + (hw.cpuCores > 0 ? hw.cpuCores + " threads" : "CPU ?")
+                    + "  |  " + (hw.maxMemoryMb > 0 ? String.format(Locale.ROOT, "%.1f GB", hw.maxMemoryMb / 1024f) : "? GB") + " for MC"
+                    + (hw.refreshRate > 0 ? "  |  " + hw.refreshRate + " Hz" : "");
+        }
+        int h = optimizerCardHeight(p);
+        Draw.roundBordered(g, x, y, x + w, y + h, 6, t.card, t.cardBorder);
+        Icons.GAUGE.draw(g, x + 8, y + 7, 1, t.accent);
+        g.text("Smart optimizer", x + 21, y + 8, t.text, false);
+        String sc = "PC score " + pcScore + "/100";
+        g.text(sc, x + w - 8 - g.textWidth(sc), y + 8, pcScore >= 60 ? t.good : pcScore >= 30 ? t.accent : t.warn, false);
+        g.text(g.trim(pcLine, w - 16), x + 8, y + 21, t.textDim, false);
+        dev.placefps.core.SmartOptimizer.Measurement m = mod.measurement();
+        String ml = m.valid()
+                ? String.format(Locale.ROOT, "Real FPS measured while playing: %.0f at %d chunks", m.fps, m.renderDistance)
+                : "Play for a minute so it can also use your real FPS";
+        g.text(g.trim(ml, w - 16), x + 8, y + 32, t.textFaint, false);
+
+        dev.placefps.core.SmartOptimizer.Style[] styles = dev.placefps.core.SmartOptimizer.Style.values();
+        String[] labels = new String[styles.length];
+        for (int i = 0; i < styles.length; i++) labels[i] = styles[i].label;
+        dev.placefps.core.SmartOptimizer.Style cur = optStyle(p);
+        int bw = apply ? 118 : 86;
+        int si = ui.cycle(id + "-style", x + 8, y + 46, w - bw - 24, 16, labels, cur.ordinal());
+        if (si != cur.ordinal()) optStyles.put(p.id, styles[si]);
+        if (ui.over(x + 8, y + 46, x + w - bw - 16, y + 62)) ui.tooltip(styles[si].hint);
+        if (ui.button(id + "-go", x + w - bw - 8, y + 45, bw, 18, apply ? "Optimize + apply" : "Optimize", Icons.GAUGE, Ui.Style.PRIMARY)) {
+            optBefore = p.duplicate(p.name);
+            optBefore.id = p.id;
+            optBefore.edited = p.edited;
+            optResult = mod.optimizeProfile(p, styles[si]);
+            optResultFor = p.id;
+            if (apply) {
+                mod.applyProfile(p, true, "Optimized");
+                flash("Optimized and applied " + p.name);
+            } else {
+                changed();
+                flash(optResult.changes.isEmpty() ? "Already optimal" : "Optimized: press Save and apply to use it");
+            }
+        }
+        g.text(g.trim(styles[si].hint, w - 16), x + 8, y + 64, t.textFaint, false);
+        if (optResult != null && p.id.equals(optResultFor)) {
+            int ly = y + 78;
+            if (optResult.changes.isEmpty()) {
+                g.text("Nothing to change, this profile already fits your PC.", x + 8, ly, t.good, false);
+            } else {
+                for (int i = 0; i < Math.min(8, optResult.changes.size()); i++) {
+                    g.text(g.trim(optResult.changes.get(i), w - 80), x + 8, ly + i * 10, t.text, false);
+                }
+                if (ui.button(id + "-revert", x + w - 66, ly - 2, 58, 15, "Revert", Icons.UNDO, Ui.Style.GHOST) && optBefore != null) {
+                    p.targetFps = optBefore.targetFps;
+                    p.autoTune = optBefore.autoTune;
+                    p.style = optBefore.style;
+                    p.settings = optBefore.settings.copy();
+                    optResult = null;
+                    mod.save();
+                    if (apply) mod.applyProfile(p, true, "Reverted");
+                    flash("Reverted");
+                }
+            }
+        }
+        return y + h;
     }
 
     private void stat(Gfx g, Theme t, int x, int y, String label, int value) {
@@ -889,10 +1000,12 @@ public final class MainScreenUi {
 
     // ====================================================================== modals
 
+    private int newStart = 2; // default: optimize for my PC, Balanced
+
     private void drawModal(Gfx g, Theme t, int w, int h) {
         float a = ui.animate("modal", 1, 14);
         g.fill(0, 0, w, h, Theme.mul(0x88000000, a));
-        int mw = Math.min(w - 20, 280), mh = 110;
+        int mw = Math.min(w - 20, 280), mh = modal == Modal.NEW_PROFILE ? 134 : 110;
         int x = (w - mw) / 2, y = (h - mh) / 2 + Math.round((1 - a) * 8);
         Draw.shadow(g, x, y, x + mw, y + mh, 9, a);
         Draw.roundBordered(g, x, y, x + mw, y + mh, 9, t.light ? 0xFFFFFFFF : 0xFF161A21, t.panelBorder);
@@ -925,11 +1038,18 @@ public final class MainScreenUi {
                 }
             }
             case NEW_PROFILE -> {
-                Draw.bigText(g, "Save current settings", x + 12, y + 10, 1.25f, t.text);
-                g.text("Saves all your settings and keybinds as a profile.", x + 12, y + 26, t.textDim, false);
+                Draw.bigText(g, "New profile", x + 12, y + 10, 1.25f, t.text);
+                g.text("Starts from all your current settings and keybinds.", x + 12, y + 26, t.textDim, false);
                 modalText = ui.textField("modal-text", x + 12, y + 40, mw - 24, 18, modalText, "Profile name", 32);
+                dev.placefps.core.SmartOptimizer.Style[] styles = dev.placefps.core.SmartOptimizer.Style.values();
+                String[] starts = new String[styles.length + 1];
+                starts[0] = "Keep my settings as they are";
+                for (int i = 0; i < styles.length; i++) starts[i + 1] = "Optimize for my PC: " + styles[i].label;
+                g.text("Performance", x + 12, y + 68, t.textDim, false);
+                newStart = ui.cycle("m-start", x + 80, y + 65, mw - 92, 16, starts, newStart);
                 if (ui.button("m-ok", x + mw - 88, y + mh - 28, 76, 18, "Create", Icons.PLUS, Ui.Style.PRIMARY) && !modalText.isBlank()) {
-                    Profile p = mod.saveCurrentAsProfile(modalText.trim());
+                    Profile p = newStart == 0 ? mod.saveCurrentAsProfile(modalText.trim())
+                            : mod.createOptimizedProfile(modalText.trim(), styles[newStart - 1]);
                     modal = Modal.NONE;
                     flash("Created " + p.name);
                 }

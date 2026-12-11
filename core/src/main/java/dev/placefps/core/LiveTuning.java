@@ -98,6 +98,9 @@ public final class LiveTuning {
 
     public boolean saverActive() { return saverLevel > 0; }
 
+    /** True once the 10 s FPS average only contains frames from normal play (and no lag spike is being handled). */
+    public boolean steady(long now) { return settled(now) && saverLevel == 0; }
+
     /** True once the 10 s FPS average only contains frames from normal play. */
     private boolean settled(long now) { return now - settledSince >= 10 * SEC; }
 

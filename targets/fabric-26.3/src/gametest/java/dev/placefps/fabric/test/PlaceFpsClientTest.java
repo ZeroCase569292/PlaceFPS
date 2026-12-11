@@ -224,13 +224,15 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
                     ctx.takeScreenshot("placefps-save-current");
                     int w = ctx.computeOnClient(mc -> mc.getWindow().getGuiScaledWidth());
                     int h = ctx.computeOnClient(mc -> mc.getWindow().getGuiScaledHeight());
-                    int mw = Math.min(w - 20, 280), mx = (w - mw) / 2, my = (h - 110) / 2;
-                    clickGui(ctx, mx + mw - 88 + 38, my + 110 - 28 + 9); // "Create"
+                    int mw = Math.min(w - 20, 280), mx = (w - mw) / 2, my = (h - 134) / 2;
+                    clickGui(ctx, mx + mw - 88 + 38, my + 134 - 28 + 9); // "Create"
                     ctx.waitTicks(5);
                     int after = ctx.computeOnClient(mc -> mod().config.profiles.size());
                     expect(after == before + 1, "profiles " + before + " -> " + after);
                     boolean named = ctx.computeOnClient(mc -> mod().config.profiles.stream().anyMatch(p -> p.name.startsWith("My Test Profile")));
                     expect(named, "custom profile name not found");
+                    String style = ctx.computeOnClient(mc -> mod().config.profiles.stream().filter(p -> p.name.startsWith("My Test Profile")).findFirst().orElseThrow().style);
+                    expect("BALANCED".equals(style), "new profile was not optimized for this PC (style=" + style + ")");
                     ctx.takeScreenshot("placefps-custom-profile-created");
                 });
                 check("duplicate and delete a custom profile", () -> {
@@ -242,6 +244,44 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
                     });
                     expect(ok, "duplicate/delete failed");
                 });
+                check("profile editor shows the smart optimizer and it optimizes the profile", () -> {
+                    int[] r = panel(ctx);
+                    clickGui(ctx, tabX(ctx), tabY(ctx, 0));
+                    ctx.waitTicks(5);
+                    clickGui(ctx, r[0] + 104 + 8 + 40, r[1] + 10 + 30 + 20); // body of the first card (PvP) opens the editor
+                    ctx.waitTicks(8);
+                    ctx.takeScreenshot("placefps-editor-optimizer");
+                    int cw = r[2] - 104 - 18;
+                    int cardX = r[0] + 104 + 8, cardY = r[1] + 10 + 24 + 2;
+                    clickGui(ctx, cardX + cw - 86 - 8 + 40, cardY + 45 + 9); // "Optimize"
+                    ctx.waitTicks(8);
+                    ctx.takeScreenshot("placefps-editor-optimized");
+                    String style = ctx.computeOnClient(mc -> mod().config.profile("pvp").style);
+                    expect("COMPETITIVE".equals(style), "PvP was not optimized (style=" + style + ")");
+                });
+                ctx.setScreen(() -> null);
+                ctx.waitTicks(5);
+                check("optimizer uses real measured FPS", () -> {
+                    ctx.waitTicks(20 * 20);
+                    float fps = ctx.computeOnClient(mc -> mod().measurement().fps);
+                    int rd = ctx.computeOnClient(mc -> mod().measurement().renderDistance);
+                    LOG.info("Measured for optimizer: {} FPS at {} chunks", fps, rd);
+                    expect(fps > 0 && rd >= 2, "no measurement recorded");
+                    var res = ctx.computeOnClient(mc -> mod().optimizeProfile(mod().config.profile("regular"), dev.placefps.core.SmartOptimizer.Style.BALANCED));
+                    res.why.forEach(l -> LOG.info("Optimizer why: {}", l));
+                    res.changes.forEach(l -> LOG.info("Optimizer change: {}", l));
+                    expect(res.why.stream().anyMatch(l -> l.startsWith("You really got")), "measurement not used");
+                    ctx.runOnClient(mc -> {
+                        Profile reg = mod().config.profile("regular");
+                        reg.settings.keybinds.put("key.drop", "key.keyboard.q");
+                        mod().save();
+                    });
+                });
+                ctx.runOnClient(mc -> mc.gui.setScreen(new PlaceScreen()));
+                ctx.waitTicks(5);
+                clickGui(ctx, tabX(ctx), tabY(ctx, 2));
+                ctx.waitTicks(10);
+                ctx.takeScreenshot("placefps-performance-optimizer");
                 ctx.setScreen(() -> null);
                 ctx.waitTicks(5);
 

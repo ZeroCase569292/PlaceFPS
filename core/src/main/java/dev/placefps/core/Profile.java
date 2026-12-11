@@ -12,6 +12,8 @@ public final class Profile {
     public boolean autoTune;
     /** True once the player changed this profile; the optimizer then leaves it alone. */
     public boolean edited;
+    /** Last smart-optimizer style used for this profile (SmartOptimizer.Style name), or null. */
+    public String style;
     public Settings settings = new Settings();
 
     public Profile() {}
@@ -30,6 +32,7 @@ public final class Profile {
         Profile p = new Profile(newId(), newName, false);
         p.targetFps = targetFps;
         p.autoTune = autoTune;
+        p.style = style;
         p.settings = settings.copy();
         return p;
     }

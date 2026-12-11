@@ -275,6 +275,7 @@ public final class PlaceFps {
     }
 
     public void onLeave() {
+        if (config.optimizer.measuredFps > 0) save(); // keep the real-FPS measurement for next time
         place = Place.NONE;
         inWorldSince = -1;
         lastLive = null;
@@ -361,6 +362,34 @@ public final class PlaceFps {
             lastLive = v.copy();
         }
         maybeCalibrate(now, playing);
+        if (playing && lastLive != null && now - lastMeasure >= 5 * LiveTuning.SEC && live.steady(now)) {
+            lastMeasure = now;
+            config.optimizer.measuredFps = meter.average(40);
+            config.optimizer.measuredRenderDistance = lastLive.renderDistance;
+        }
+    }
+
+    private long lastMeasure;
+
+    /** Real FPS measured while playing normally (kept between sessions). */
+    public SmartOptimizer.Measurement measurement() {
+        return new SmartOptimizer.Measurement(config.optimizer.measuredFps, config.optimizer.measuredRenderDistance);
+    }
+
+    /** Re-picks this profile's performance settings for this PC. Does not apply the profile. */
+    public SmartOptimizer.Result optimizeProfile(Profile p, SmartOptimizer.Style style) {
+        SmartOptimizer.Result r = SmartOptimizer.optimize(p, style, hardware(), measurement(), platform.irisInstalled());
+        p.edited = true; // the player asked for this: the automatic first-run optimizer leaves it alone now
+        save();
+        platform.log("Optimized " + p.name + " (" + style.label + ", PC score " + r.score + "): " + String.join("; ", r.changes));
+        return r;
+    }
+
+    /** New profile from the current settings, with its performance part optimized for this PC. */
+    public Profile createOptimizedProfile(String name, SmartOptimizer.Style style) {
+        Profile p = saveCurrentAsProfile(name);
+        optimizeProfile(p, style);
+        return p;
     }
 
     private void maybeCalibrate(long now, boolean playing) {
