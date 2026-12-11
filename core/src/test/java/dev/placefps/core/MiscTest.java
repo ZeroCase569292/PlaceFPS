@@ -114,4 +114,16 @@ class MiscTest {
         }
         assertTrue(m.low() < 20, "1% low should reflect hitches, was " + m.low());
     }
+
+    @org.junit.jupiter.api.Test
+    void conflictsIgnoreGameDefaultOverlapsButCatchPlayerChanges() {
+        java.util.Map<String, String> defaults = java.util.Map.of("a", "key.keyboard.f", "b", "key.keyboard.f", "c", "key.keyboard.g");
+        java.util.Map<String, String> binds = new java.util.HashMap<>(defaults);
+        org.junit.jupiter.api.Assertions.assertTrue(KeyConflicts.find(binds, defaults).isEmpty());
+        binds.put("c", "key.keyboard.f");
+        org.junit.jupiter.api.Assertions.assertEquals(1, KeyConflicts.find(binds, defaults).size());
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("a", "b"),
+                KeyConflicts.using(binds, "key.keyboard.f", "c", defaults).stream().sorted().toList());
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("c"), KeyConflicts.using(binds, "key.keyboard.f", "a", defaults));
+    }
 }

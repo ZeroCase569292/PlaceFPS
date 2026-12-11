@@ -16,7 +16,7 @@ public final class Hud {
     }
 
     private static void graph(PlaceFps mod, Gfx g, Theme t, int w, int h) {
-        int gw = 100, gh = 44;
+        int gw = 132, gh = 44;
         String corner = mod.config.hudCorner;
         int x = corner.endsWith("RIGHT") ? w - gw - 4 : 4;
         int y = corner.startsWith("BOTTOM") ? h - gh - 4 : 4;

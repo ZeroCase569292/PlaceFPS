@@ -81,6 +81,17 @@ public final class MainScreenUi {
         mod.save();
     }
 
+    private java.util.Map<String, String> defaultKeys;
+
+    /** Game default key for every action (cached: the list of actions does not change while playing). */
+    private java.util.Map<String, String> defaultKeys() {
+        if (defaultKeys == null) {
+            defaultKeys = new java.util.HashMap<>();
+            for (dev.placefps.core.Platform.KeyInfo k : mod.platform.keyMappings()) defaultKeys.put(k.name, k.defaultKey);
+        }
+        return defaultKeys;
+    }
+
     private Theme theme() { return new Theme(mod.config.lightTheme, mod.config.accent); }
 
     private void flash(String s) {
@@ -265,7 +276,7 @@ public final class MainScreenUi {
             String v = p.settings.keybinds.get(k.name);
             if (v != null && !v.equals(k.defaultKey)) changed++;
         }
-        int conflicts = KeyConflicts.find(p.settings.keybinds).size();
+        int conflicts = KeyConflicts.find(p.settings.keybinds, defaultKeys()).size();
         String s = changed == 0 ? "Default keybinds" : changed + " key" + (changed == 1 ? "" : "s") + " changed";
         return conflicts > 0 ? s + ", " + conflicts + " conflict" + (conflicts == 1 ? "" : "s") : s;
     }
@@ -528,7 +539,7 @@ public final class MainScreenUi {
             changed();
             flash("Reset to defaults");
         }
-        List<List<String>> conflicts = KeyConflicts.find(p.settings.keybinds);
+        List<List<String>> conflicts = KeyConflicts.find(p.settings.keybinds, defaultKeys());
         int top = y + 24;
         if (!conflicts.isEmpty()) {
             Draw.round(g, x, top, x + w, top + 16, 5, Theme.withAlpha(t.warn, 0x2A));
@@ -555,7 +566,7 @@ public final class MainScreenUi {
             }
             if (ry > top - rowH && ry < y + h) {
                 String bound = p.settings.keybinds.getOrDefault(k.name, k.boundKey);
-                boolean conflict = !KeyConflicts.using(p.settings.keybinds, bound, k.name).isEmpty();
+                boolean conflict = !KeyConflicts.using(p.settings.keybinds, bound, k.name, defaultKeys()).isEmpty();
                 g.text(g.trim(k.label, w - 140), x + 8, ry + 5, t.textDim, false);
                 String id = "key:" + k.name;
                 String cap = ui.takeCaptured(id);
@@ -573,7 +584,7 @@ public final class MainScreenUi {
                 Draw.round(g, bx, ry + 1, bx + bw, ry + 16, 4, bg);
                 if (conflict && !capturing) Draw.round(g, bx, ry + 14, bx + bw, ry + 16, 1, t.danger);
                 Draw.textCentered(g, g.trim(label, bw - 8), bx + bw / 2, ry + 5, conflict && !capturing ? t.danger : capturing ? t.accent : t.text);
-                if (conflict && hot) ui.tooltip("Also used by: " + String.join(", ", labelsFor(KeyConflicts.using(p.settings.keybinds, bound, k.name))));
+                if (conflict && hot) ui.tooltip("Also used by: " + String.join(", ", labelsFor(KeyConflicts.using(p.settings.keybinds, bound, k.name, defaultKeys()))));
                 if (ui.clicked(bx, ry + 1, bx + bw, ry + 16)) ui.startCapture(id);
                 if (ui.iconButton("kr" + k.name, x + w - 20, ry + 1, 15, Icons.UNDO, "Reset to default", false)) {
                     p.settings.keybinds.put(k.name, k.defaultKey);

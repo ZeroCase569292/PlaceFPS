@@ -29,6 +29,27 @@ public final class KeyConflicts {
         return out;
     }
 
+    /**
+     * Like {@link #find(Map)}, but ignores groups where every action is still on its game default
+     * (the game itself ships some actions sharing a key on purpose, e.g. debug or spectator keys).
+     */
+    public static List<List<String>> find(Map<String, String> keybinds, Map<String, String> defaults) {
+        List<List<String>> out = new ArrayList<>();
+        for (List<String> g : find(keybinds)) {
+            boolean allDefault = true;
+            for (String n : g) if (!keybinds.get(n).equals(defaults.get(n))) allDefault = false;
+            if (!allDefault) out.add(g);
+        }
+        return out;
+    }
+
+    /** Like {@link #using(Map, String, String)}, but ignores pairs that are both still on game defaults. */
+    public static List<String> using(Map<String, String> keybinds, String key, String self, Map<String, String> defaults) {
+        List<String> out = using(keybinds, key, self);
+        if (key != null && key.equals(defaults.get(self))) out.removeIf(n -> keybinds.get(n).equals(defaults.get(n)));
+        return out;
+    }
+
     /** Returns the names of mappings (other than {@code self}) that already use {@code key}. */
     public static List<String> using(Map<String, String> keybinds, String key, String self) {
         List<String> out = new ArrayList<>();
