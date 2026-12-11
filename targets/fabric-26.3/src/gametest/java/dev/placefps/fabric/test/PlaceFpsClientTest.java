@@ -100,12 +100,12 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
         // Configure two profiles with different keybinds and render distance.
         ctx.runOnClient(mc -> {
             Profile pvp = mod().config.profile("pvp");
-            pvp.settings.renderDistance = 6;
+            pvp.settings.renderDistance = 3;
             pvp.settings.keybinds.put("key.drop", "key.keyboard.g");
             pvp.autoTune = false;
             pvp.edited = true;
             Profile reg = mod().config.profile("regular");
-            reg.settings.renderDistance = 10;
+            reg.settings.renderDistance = 5;
             reg.settings.keybinds.put("key.drop", "key.keyboard.q");
             reg.autoTune = false;
             reg.edited = true;
@@ -129,7 +129,7 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
             ctx.waitTicks(10);
             check("rejoining the world auto-switches to Regular", () -> {
                 expect("regular".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "active=" + ctx.computeOnClient(mc -> mod().config.activeProfile));
-                expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 10, "render distance " + ctx.computeOnClient(mc -> mc.options.renderDistance().get()) + " not 10");
+                expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 5, "render distance " + ctx.computeOnClient(mc -> mc.options.renderDistance().get()) + " not 5");
                 expect("key.keyboard.q".equals(ctx.computeOnClient(PlaceFpsClientTest::dropKey)), "drop key not Q");
             });
             check("join toast shows the profile name", () ->
@@ -151,7 +151,7 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
                 ctx.waitTicks(10);
                 check("rejoining the server auto-switches Regular -> PvP", () -> {
                     expect("pvp".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "active=" + ctx.computeOnClient(mc -> mod().config.activeProfile));
-                    expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 6, "render distance " + ctx.computeOnClient(mc -> mc.options.renderDistance().get()) + " not 6");
+                    expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 3, "render distance " + ctx.computeOnClient(mc -> mc.options.renderDistance().get()) + " not 3");
                     expect("key.keyboard.g".equals(ctx.computeOnClient(PlaceFpsClientTest::dropKey)), "drop key not G");
                 });
                 ctx.takeScreenshot("placefps-join-toast-server");
@@ -163,7 +163,7 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
             ctx.waitTicks(10);
             check("rejoining the world after the server switches PvP -> Regular", () -> {
                 expect("regular".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "active=" + ctx.computeOnClient(mc -> mod().config.activeProfile));
-                expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 10, "render distance " + ctx.computeOnClient(mc -> mc.options.renderDistance().get()) + " not 10");
+                expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 5, "render distance " + ctx.computeOnClient(mc -> mc.options.renderDistance().get()) + " not 5");
                 expect("key.keyboard.q".equals(ctx.computeOnClient(PlaceFpsClientTest::dropKey)), "drop key not Q");
             });
             {
@@ -177,7 +177,7 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
                 });
 
                 check("undo restores the settings from before the last switch", () -> {
-                    int before = ctx.computeOnClient(mc -> mc.options.renderDistance().get()); // Regular = 10
+                    int before = ctx.computeOnClient(mc -> mc.options.renderDistance().get()); // Regular = 5
                     ctx.runOnClient(mc -> mod().applyProfile(mod().config.profile("pretty"), false, "test"));
                     int pretty = ctx.computeOnClient(mc -> mc.options.renderDistance().get());
                     expect(pretty != before, "pretty did not change render distance");
@@ -263,14 +263,14 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
                         p.autoTune = false;
                         p.settings.particles = "ALL";
                         p.settings.entityDistance = 1.5;
-                        p.settings.renderDistance = 8;
+                        p.settings.renderDistance = 6;
                         p.settings.maxFps = 260;
                         p.settings.vsync = false;
                         mod().config.lagSaver.enabled = true;
                         mod().config.lagSaver.strength = 1;
                         mod().applyProfile(p, false, "test");
                     });
-                    ctx.waitTicks(20 * 16); // quiet period + 10 s of history
+                    ctx.waitTicks(20 * 22); // quiet period + 10 s settled + margin
                     float base = ctx.computeOnClient(mc -> mod().meter.average(40));
                     LOG.info("Baseline FPS before lag: {}", base);
                     expect(base >= 30, "baseline FPS too low on this machine to test (" + base + ")");
@@ -283,13 +283,13 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
                     LOG.info("During lag: saver={} particles={} entity={} rd={}", active, parts, ent, rd);
                     PlaceFps.setTestFrameDelay(0);
                     expect(active, "saver did not trigger");
-                    expect(!parts.equals("ALL") && ent < 1.5 && rd < 8, "settings not lowered");
+                    expect(!parts.equals("ALL") && ent < 1.5 && rd < 6, "settings not lowered");
                     ctx.waitTicks(20 * 40);
                     boolean still = ctx.computeOnClient(mc -> mod().live.saverActive());
                     int rd2 = ctx.computeOnClient(mc -> mc.options.renderDistance().get());
                     String parts2 = ctx.computeOnClient(mc -> mc.options.particles().get().name());
                     LOG.info("After recovery: saver={} rd={} particles={}", still, rd2, parts2);
-                    expect(!still && rd2 == 8 && parts2.equals("ALL"), "not fully restored");
+                    expect(!still && rd2 == 6 && parts2.equals("ALL"), "not fully restored");
                 });
 
                 // ---- Target FPS tuning with real frames.
@@ -298,7 +298,7 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
                         Profile p = mod().config.profile("regular");
                         p.targetFps = 1000; // unreachable on purpose
                         p.autoTune = true;
-                        p.settings.renderDistance = 12;
+                        p.settings.renderDistance = 8;
                         p.settings.entityDistance = 1.0;
                         p.settings.particles = "ALL";
                         mod().config.lagSaver.enabled = false;
@@ -312,7 +312,7 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
                     LOG.info("Render distance each second: {}", rds);
                     int changes = 0;
                     for (int i = 1; i < rds.size(); i++) if (!rds.get(i).equals(rds.get(i - 1))) changes++;
-                    expect(rds.get(rds.size() - 1) < 12, "render distance never lowered");
+                    expect(rds.get(rds.size() - 1) < 8, "render distance never lowered");
                     expect(changes <= 4, "changed too often: " + changes);
                     expect(ctx.computeOnClient(mc -> mc.options.particles().get() == ParticleStatus.ALL), "particles touched before render distance");
                 });

@@ -61,6 +61,7 @@ public final class LiveTuning {
     private long lastSaverChange = Long.MIN_VALUE / 2;
     private long lastTrigger = Long.MIN_VALUE / 2;
     private long quietUntil;        // ignore FPS right after joins and reloads
+    private long settledSince = Long.MIN_VALUE / 2; // start of the current run of normal in-world samples
 
     static final long SEC = 1_000_000_000L;
     private static final long SEC_CONST = 1_000_000_000L;
@@ -97,6 +98,9 @@ public final class LiveTuning {
 
     public boolean saverActive() { return saverLevel > 0; }
 
+    /** True once the 10 s FPS average only contains frames from normal play. */
+    private boolean settled(long now) { return now - settledSince >= 10 * SEC; }
+
     public int tuneLevel() { return tuneLevel; }
 
     /** Number of steps the tuner can take from the current base. */
@@ -109,10 +113,11 @@ public final class LiveTuning {
     public void sample(long now, float currentFps, float avg5s, float avg10s, int effectiveTarget, boolean inWorld) {
         if (!inWorld || now < quietUntil) {
             dropStreak = 0;
+            settledSince = now; // averages still hold loading-screen / menu frames: wait for 10 s of real play
             return;
         }
         updateSaver(now, currentFps, avg10s);
-        if (now - lastEval >= 5 * SEC) {
+        if (now - lastEval >= 5 * SEC && settled(now)) {
             lastEval = now;
             updateTuner(now, avg5s, avg10s, effectiveTarget);
         }
@@ -130,7 +135,7 @@ public final class LiveTuning {
         };
         if (saverLevel == 0) {
             // Detect a sudden, real drop: two consecutive samples far below the recent average.
-            if (avg10s >= 30 && current < avg10s * threshold && now - lastTrigger > 20 * SEC) {
+            if (settled(now) && avg10s >= 30 && current < avg10s * threshold && now - lastTrigger > 20 * SEC) {
                 dropStreak++;
                 if (dropStreak >= 2) {
                     saverLevel = 3;
