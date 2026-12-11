@@ -10,6 +10,8 @@ public final class Profile {
     /** Target FPS for gentle auto-tuning. 0 = auto-tuning off. */
     public int targetFps;
     public boolean autoTune;
+    /** True once the player changed this profile; the optimizer then leaves it alone. */
+    public boolean edited;
     public Settings settings = new Settings();
 
     public Profile() {}

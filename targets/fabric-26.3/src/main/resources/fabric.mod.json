@@ -1,0 +1,21 @@
+{
+	"schemaVersion": 1,
+	"id": "placefps",
+	"version": "${version}",
+	"name": "PlaceFPS",
+	"description": "Switches a full settings profile (FPS, render distance, keybinds, packs and more) automatically per server, world and dimension.",
+	"authors": ["ZeroCase569292"],
+	"contact": { "sources": "https://github.com/ZeroCase569292/PlaceFPS" },
+	"license": "MIT",
+	"icon": "assets/placefps/icon.png",
+	"environment": "client",
+	"entrypoints": { "client": ["dev.placefps.fabric.PlaceFpsFabric"] },
+	"mixins": [ { "config": "placefps.mixins.json", "environment": "client" } ],
+	"depends": {
+		"fabricloader": ">=${loader_version}",
+		"minecraft": "${mc_range}",
+		"java": ">=${java_version}",
+		"fabric-api": "*"
+	},
+	"suggests": { "iris": "*" }
+}

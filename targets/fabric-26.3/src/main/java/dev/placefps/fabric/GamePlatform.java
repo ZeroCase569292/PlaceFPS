@@ -1,0 +1,223 @@
+package dev.placefps.fabric;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.Window;
+import dev.placefps.core.LiveTuning;
+import dev.placefps.core.Optimizer;
+import dev.placefps.core.Platform;
+import dev.placefps.core.Reflect;
+import dev.placefps.core.Settings;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.CloudStatus;
+import net.minecraft.client.GraphicsPreset;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ParticleStatus;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.repository.PackRepository;
+import net.minecraft.sounds.SoundSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+
+/** Minecraft 26.3 + Fabric implementation of the PlaceFPS platform layer. */
+public final class GamePlatform implements Platform {
+    private static final Logger LOG = LoggerFactory.getLogger("PlaceFPS");
+
+    private static Minecraft mc() { return Minecraft.getInstance(); }
+
+    @Override public Path configDir() { return FabricLoader.getInstance().getConfigDir(); }
+
+    @Override public String loaderName() { return "Fabric"; }
+
+    @Override public String minecraftVersion() { return "26.3"; }
+
+    static boolean ownKey(KeyMapping k) { return k.getName().startsWith("key.placefps."); }
+
+    @Override
+    public Settings capture() {
+        Options o = mc().options;
+        Settings s = new Settings();
+        s.renderDistance = o.renderDistance().get();
+        s.entityDistance = o.entityDistanceScaling().get();
+        s.particles = o.particles().get().name();
+        GraphicsPreset gp = o.graphicsPreset().get();
+        s.graphics = gp == GraphicsPreset.CUSTOM ? null : gp.name();
+        s.clouds = o.cloudStatus().get().name();
+        s.brightness = o.gamma().get();
+        s.fov = o.fov().get();
+        s.sensitivity = o.sensitivity().get();
+        s.guiScale = o.guiScale().get();
+        s.maxFps = o.framerateLimit().get();
+        s.vsync = o.enableVsync().get();
+        s.chatScale = o.chatScale().get();
+        s.volumes = new LinkedHashMap<>();
+        for (SoundSource src : SoundSource.values()) s.volumes.put(src.getName(), o.getSoundSourceOptionInstance(src).get());
+        s.keybinds = new LinkedHashMap<>();
+        for (KeyMapping k : o.keyMappings) if (!ownKey(k)) s.keybinds.put(k.getName(), k.saveString());
+        s.resourcePacks = new ArrayList<>(o.resourcePacks);
+        s.shadersEnabled = irisInstalled() ? Reflect.irisShadersEnabled() : null;
+        return s;
+    }
+
+    @Override
+    public void apply(Settings s) {
+        Minecraft mc = mc();
+        Options o = mc.options;
+        // Graphics preset first: it can change several other options, which the profile then overrides.
+        if (s.graphics != null) {
+            GraphicsPreset gp = GraphicsPreset.valueOf(s.graphics);
+            if (o.graphicsPreset().get() != gp) o.graphicsPreset().set(gp);
+        }
+        if (s.renderDistance != null) o.renderDistance().set(s.renderDistance);
+        if (s.entityDistance != null) o.entityDistanceScaling().set(s.entityDistance);
+        if (s.particles != null) o.particles().set(ParticleStatus.valueOf(s.particles));
+        if (s.clouds != null) o.cloudStatus().set(CloudStatus.valueOf(s.clouds));
+        if (s.brightness != null) o.gamma().set(s.brightness);
+        if (s.fov != null) o.fov().set(s.fov);
+        if (s.sensitivity != null) o.sensitivity().set(s.sensitivity);
+        if (s.guiScale != null && !s.guiScale.equals(o.guiScale().get())) o.guiScale().set(s.guiScale);
+        if (s.maxFps != null) o.framerateLimit().set(s.maxFps);
+        if (s.vsync != null && s.vsync != o.enableVsync().get()) o.enableVsync().set(s.vsync);
+        if (s.chatScale != null) o.chatScale().set(s.chatScale);
+        if (s.volumes != null) {
+            for (SoundSource src : SoundSource.values()) {
+                Double v = s.volumes.get(src.getName());
+                if (v != null) o.getSoundSourceOptionInstance(src).set(v);
+            }
+        }
+        if (s.keybinds != null && !s.keybinds.isEmpty()) {
+            boolean changed = false;
+            for (KeyMapping k : o.keyMappings) {
+                if (ownKey(k)) continue;
+                String want = s.keybinds.get(k.getName());
+                if (want == null || want.equals(k.saveString())) continue;
+                try {
+                    k.setKey(InputConstants.getKey(want));
+                    changed = true;
+                } catch (RuntimeException e) {
+                    log("Unknown key " + want + " for " + k.getName());
+                }
+            }
+            if (changed) KeyMapping.resetMapping();
+        }
+        o.save();
+        if (s.resourcePacks != null) applyPacks(s.resourcePacks);
+        if (s.shadersEnabled != null && irisInstalled()) Reflect.irisSetShaders(s.shadersEnabled);
+    }
+
+    private void applyPacks(List<String> wanted) {
+        Minecraft mc = mc();
+        Options o = mc.options;
+        PackRepository repo = mc.getResourcePackRepository();
+        List<String> target = new ArrayList<>();
+        for (String id : repo.getAvailableIds()) {
+            Pack p = repo.getPack(id);
+            if (p != null && p.isRequired() && !wanted.contains(id)) target.add(id);
+        }
+        for (String id : wanted) if (repo.isAvailable(id) && !target.contains(id)) target.add(id);
+        List<String> currentNonFixed = new ArrayList<>(o.resourcePacks);
+        List<String> wantedNonFixed = new ArrayList<>();
+        for (String id : target) {
+            Pack p = repo.getPack(id);
+            if (p != null && !p.isFixedPosition()) wantedNonFixed.add(id);
+        }
+        if (wantedNonFixed.equals(currentNonFixed)) return; // nothing changed: no reload
+        repo.setSelected(target);
+        o.resourcePacks.clear();
+        o.incompatibleResourcePacks.clear();
+        for (Pack p : repo.getSelectedPacks()) {
+            if (!p.isFixedPosition()) {
+                o.resourcePacks.add(p.getId());
+                if (!p.getCompatibility().isCompatible()) o.incompatibleResourcePacks.add(p.getId());
+            }
+        }
+        o.save();
+        mc.reloadResourcePacks();
+        log("Resource packs changed, reloading");
+    }
+
+    @Override
+    public void applyLive(LiveTuning.Values v) {
+        Options o = mc().options;
+        if (o.renderDistance().get() != v.renderDistance) o.renderDistance().set(v.renderDistance);
+        if (Math.abs(o.entityDistanceScaling().get() - v.entityDistance) > 1e-6) o.entityDistanceScaling().set(v.entityDistance);
+        ParticleStatus p = ParticleStatus.valueOf(v.particles);
+        if (o.particles().get() != p) o.particles().set(p);
+    }
+
+    @Override
+    public List<KeyInfo> keyMappings() {
+        KeyMapping[] all = Arrays.copyOf(mc().options.keyMappings, mc().options.keyMappings.length);
+        Arrays.sort(all);
+        List<KeyInfo> out = new ArrayList<>();
+        for (KeyMapping k : all) {
+            if (ownKey(k)) continue;
+            out.add(new KeyInfo(k.getName(), Component.translatable(k.getName()).getString(),
+                    k.getCategory().label().getString(), k.saveString(), k.getDefaultKey().getName()));
+        }
+        return out;
+    }
+
+    @Override
+    public String keyDisplayName(String keyId) {
+        try {
+            return InputConstants.getKey(keyId).getDisplayName().getString();
+        } catch (RuntimeException e) {
+            return keyId;
+        }
+    }
+
+    @Override
+    public List<PackInfo> resourcePacks() {
+        List<PackInfo> out = new ArrayList<>();
+        for (Pack p : mc().getResourcePackRepository().getAvailablePacks()) {
+            if (p.isFixedPosition() && p.isRequired()) continue;
+            out.add(new PackInfo(p.getId(), p.getTitle().getString(), p.isRequired()));
+        }
+        return out;
+    }
+
+    @Override public boolean irisInstalled() { return FabricLoader.getInstance().isModLoaded("iris") && Reflect.irisPresent(); }
+
+    @Override
+    public Optimizer.Hardware hardware() {
+        Optimizer.Hardware h = new Optimizer.Hardware();
+        h.gpu = Reflect.gpuName();
+        h.cpuCores = Runtime.getRuntime().availableProcessors();
+        h.maxMemoryMb = Runtime.getRuntime().maxMemory() / (1024 * 1024);
+        try {
+            Window w = mc().getWindow();
+            Object monitor = w.findBestMonitor();
+            Object mode = Reflect.call(monitor, "currentMode");
+            if (mode == null) mode = Reflect.call(monitor, "getCurrentMode");
+            if (mode != null) {
+                Object width = Reflect.call(mode, "getWidth"), height = Reflect.call(mode, "getHeight"), hz = Reflect.call(mode, "getRefreshRate");
+                if (width instanceof Number n) h.screenWidth = n.intValue();
+                if (height instanceof Number n) h.screenHeight = n.intValue();
+                if (hz instanceof Number n) h.refreshRate = Math.round(n.floatValue());
+            }
+        } catch (Throwable t) {
+            log("Could not read monitor info: " + t);
+        }
+        return h;
+    }
+
+    @Override public void toast(String title, String message) {}
+
+    @Override public boolean inWorld() { return mc().level != null && mc().player != null; }
+
+    @Override public boolean screenOpen() { return mc().gui.screen() != null; }
+
+    @Override public void log(String message) { LOG.info(message); }
+
+    static String lower(String s) { return s.toLowerCase(Locale.ROOT); }
+}

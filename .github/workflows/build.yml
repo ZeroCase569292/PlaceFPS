@@ -1,0 +1,44 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  core-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { java-version: '17', distribution: 'temurin' }
+      - name: core unit tests
+        working-directory: core
+        run: chmod +x gradlew && ./gradlew test --no-daemon
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: core-test-report, path: core/build/reports/tests/ }
+
+  build:
+    needs: core-tests
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: fabric-26.3, java: '25' }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { java-version: '${{ matrix.java }}', distribution: 'temurin' }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ matrix.target }}-${{ hashFiles(format('targets/{0}/**/*.gradle*', matrix.target), format('targets/{0}/gradle.properties', matrix.target)) }}
+      - name: build ${{ matrix.target }}
+        working-directory: targets/${{ matrix.target }}
+        run: chmod +x gradlew && ./gradlew build --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v7
+        with:
+          name: placefps-${{ matrix.target }}
+          path: targets/${{ matrix.target }}/build/libs/*.jar
