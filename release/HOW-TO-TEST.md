@@ -11,12 +11,16 @@ Before changing anything, PlaceFPS saves your original settings to `config/place
 To get them back: Settings tab, then "Restore original settings".
 
 ## Things to try
+
+Tip: play for about a minute first, so the optimizer can use your real FPS as well as your specs.
+
 | What | How |
 |---|---|
 | Open the screen | Press **J** (you can change it in Controls, under the PlaceFPS category) |
 | Swap PvP / Regular | Press **K** |
 | Auto-switch | Join a world. Open This place, then "Use <profile> here". Leave and rejoin: you get the toast and the settings switch |
-| Custom profile | Profiles, then "Save current", type a name, then Create |
+| Custom profile | Profiles, then "Save current", type a name, pick "Optimize for my PC: <style>" or "Keep my settings", then Create |
+| Smart optimizer | Open any profile: the card at the top shows your PC score. Pick a style, press Optimize, then "Save and apply". The Performance tab has the same card with "Optimize + apply". Revert undoes it |
 | Edit keybinds per profile | Profiles, click a card, then "Edit keybinds" |
 | FPS graph | Performance tab. Turn on "FPS graph on HUD" for the small corner graph |
 | Undo | The Undo button at the bottom left |
