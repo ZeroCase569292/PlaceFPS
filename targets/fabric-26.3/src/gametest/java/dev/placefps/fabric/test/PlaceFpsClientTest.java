@@ -79,6 +79,11 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
         });
         check("Iris not installed is detected and nothing crashes", () ->
                 expect(!ctx.computeOnClient(mc -> mod().platform.irisInstalled()), "Iris reported as installed"));
+        ctx.runOnClient(mc -> {
+            StringBuilder sb = new StringBuilder();
+            for (KeyMapping k : mc.options.keyMappings) sb.append(k.getName()).append('=').append(k.getDefaultKey().getName()).append(' ');
+            LOG.info("All default keys: {}", sb);
+        });
         check("hotkeys registered with no default conflicts", () -> {
             String conflicts = ctx.computeOnClient(mc -> {
                 StringBuilder sb = new StringBuilder();
@@ -105,63 +110,72 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
             mod().save();
         });
 
-        String worldKey;
+        // 1) Create a world and bind it to Regular.
         TestWorldSave save;
         try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
             sp.getConnection().waitForChunksRender();
             ctx.waitTicks(20);
             Place place = ctx.computeOnClient(mc -> mod().place());
-            worldKey = place.baseKey();
             check("singleplayer join detected as a world place", () -> expect(place.kind == Place.Kind.WORLD && !place.id.isEmpty(), "place=" + place.baseKey()));
             check("dimension detected", () -> expect("minecraft:overworld".equals(place.dimension), "dim=" + place.dimension));
-            ctx.runOnClient(mc -> mod().bind(worldKey, mod().config.profile("regular")));
+            ctx.runOnClient(mc -> mod().bind(place.baseKey(), mod().config.profile("regular")));
             save = sp.getWorldSave();
         }
-        String serverKey;
+        // 2) Rejoin the world: Regular must switch on by itself.
+        try (TestSingleplayerContext sp = save.open()) {
+            sp.getConnection().waitForChunksRender();
+            ctx.waitTicks(10);
+            check("rejoining the world auto-switches to Regular", () -> {
+                expect("regular".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "active=" + ctx.computeOnClient(mc -> mod().config.activeProfile));
+                expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 10, "render distance not 10");
+                expect("key.keyboard.q".equals(ctx.computeOnClient(PlaceFpsClientTest::dropKey)), "drop key not Q");
+            });
+            check("join toast shows the profile name", () ->
+                    expect("Regular".equals(ctx.computeOnClient(mc -> mod().toastTitle)), "toast=" + ctx.computeOnClient(mc -> mod().toastTitle)));
+            ctx.takeScreenshot("placefps-join-toast-world");
+        }
+        // 3) Real dedicated server: first join binds PvP, second join must switch to PvP by itself.
         try (TestDedicatedServerContext server = ctx.worldBuilder().createServer()) {
             try (var conn = server.connect()) {
                 conn.waitForChunksRender();
                 ctx.waitTicks(20);
                 Place place = ctx.computeOnClient(mc -> mod().place());
-                serverKey = place.baseKey();
                 check("server join detected as a server place", () -> expect(place.kind == Place.Kind.SERVER, "place=" + place.baseKey()));
-                ctx.runOnClient(mc -> mod().bind(serverKey, mod().config.profile("pvp")));
-            }
-
-            // ---- Rejoin both places and prove auto-switch.
-            try (TestSingleplayerContext sp = save.open()) {
-                sp.getConnection().waitForChunksRender();
-                ctx.waitTicks(10);
-                check("rejoining the world auto-switches to Regular", () -> {
-                    expect("regular".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "active=" + ctx.computeOnClient(mc -> mod().config.activeProfile));
-                    expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 10, "render distance not 10");
-                    expect("key.keyboard.q".equals(ctx.computeOnClient(PlaceFpsClientTest::dropKey)), "drop key not Q");
-                });
-                check("join toast shows the profile name", () ->
-                        expect("Regular".equals(ctx.computeOnClient(mc -> mod().toastTitle)), "toast=" + ctx.computeOnClient(mc -> mod().toastTitle)));
-                ctx.takeScreenshot("placefps-join-toast-world");
+                LOG.info("Server place key: {}", place.baseKey());
+                ctx.runOnClient(mc -> mod().bind(place.baseKey(), mod().config.profile("pvp")));
             }
             try (var conn = server.connect()) {
                 conn.waitForChunksRender();
                 ctx.waitTicks(10);
-                check("rejoining the server auto-switches to PvP", () -> {
+                check("rejoining the server auto-switches Regular -> PvP", () -> {
                     expect("pvp".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "active=" + ctx.computeOnClient(mc -> mod().config.activeProfile));
                     expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 6, "render distance not 6");
                     expect("key.keyboard.g".equals(ctx.computeOnClient(PlaceFpsClientTest::dropKey)), "drop key not G");
                 });
                 ctx.takeScreenshot("placefps-join-toast-server");
-
-                check("swap hotkey switches PvP -> Regular -> PvP", () -> {
+            }
+        }
+        // 4) Back to the world: must switch PvP -> Regular.
+        try (TestSingleplayerContext sp = save.open()) {
+            sp.getConnection().waitForChunksRender();
+            ctx.waitTicks(10);
+            check("rejoining the world after the server switches PvP -> Regular", () -> {
+                expect("regular".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "active=" + ctx.computeOnClient(mc -> mod().config.activeProfile));
+                expect(ctx.computeOnClient(mc -> mc.options.renderDistance().get()) == 10, "render distance not 10");
+                expect("key.keyboard.q".equals(ctx.computeOnClient(PlaceFpsClientTest::dropKey)), "drop key not Q");
+            });
+            {
+                check("swap hotkey switches Regular -> PvP -> Regular", () -> {
                     ctx.getInput().pressKey(PlaceFpsFabric.swapKey);
                     ctx.waitTicks(3);
-                    expect("regular".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "after 1st press");
+                    expect("pvp".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "after 1st press");
                     ctx.getInput().pressKey(PlaceFpsFabric.swapKey);
                     ctx.waitTicks(3);
-                    expect("pvp".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "after 2nd press");
+                    expect("regular".equals(ctx.computeOnClient(mc -> mod().config.activeProfile)), "after 2nd press");
                 });
 
                 check("undo restores the settings from before the last switch", () -> {
-                    int before = ctx.computeOnClient(mc -> mc.options.renderDistance().get()); // PvP = 6
+                    int before = ctx.computeOnClient(mc -> mc.options.renderDistance().get()); // Regular = 10
                     ctx.runOnClient(mc -> mod().applyProfile(mod().config.profile("pretty"), false, "test"));
                     int pretty = ctx.computeOnClient(mc -> mc.options.renderDistance().get());
                     expect(pretty != before, "pretty did not change render distance");

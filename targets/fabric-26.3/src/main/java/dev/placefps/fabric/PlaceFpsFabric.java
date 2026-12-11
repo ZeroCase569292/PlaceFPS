@@ -26,7 +26,7 @@ public final class PlaceFpsFabric implements ClientModInitializer {
     public void onInitializeClient() {
         KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("placefps", "main"));
         openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.placefps.open", InputConstants.Type.KEYBOARD,
-                InputConstants.getKey("key.keyboard.o").getValue(), category));
+                InputConstants.getKey("key.keyboard.j").getValue(), category));
         swapKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.placefps.swap", InputConstants.Type.KEYBOARD,
                 InputConstants.getKey("key.keyboard.k").getValue(), category));
 
