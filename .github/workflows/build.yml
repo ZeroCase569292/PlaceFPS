@@ -22,6 +22,8 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
+      # Maven Central answers 429 (Too Many Requests) when 35 builds download at once
+      max-parallel: 8
       matrix:
         include:
           - { loader: fabric, project: fabric, mc: '1.20.1' }
@@ -79,8 +81,10 @@ jobs:
         working-directory: targets/${{ matrix.project }}
         run: |
           chmod +x gradlew
-          # Forge and Mojang download servers time out now and then, so retry up to 3 times
-          for i in 1 2 3; do ./gradlew build -Pmc=${{ matrix.mc }} --no-daemon --stacktrace && exit 0; echo "attempt $i failed"; rm -rf ~/.gradle/caches/minecraftforge/forgegradle/mavenizer; sleep 30; done; exit 1
+          # ForgeGradle 6 runs on Gradle 8, which can't run on Java 25
+          if [ "${{ matrix.project }}" = "forge-fg6" ]; then export JAVA_HOME=$JAVA_HOME_21_X64; fi
+          # Download servers time out or rate-limit now and then, so retry with growing waits
+          for i in 1 2 3 4; do ./gradlew build -Pmc=${{ matrix.mc }} --no-daemon --stacktrace && exit 0; echo "attempt $i failed"; rm -rf ~/.gradle/caches/minecraftforge/forgegradle/mavenizer; sleep $((i * 90)); done; exit 1
       - name: list jars
         run: ls -la targets/${{ matrix.project }}/build/libs/ ; find targets/${{ matrix.project }}/build -name "*.jar" -path "*libs*" | head
       - uses: actions/upload-artifact@v7
