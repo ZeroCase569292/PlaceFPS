@@ -1,0 +1,16 @@
+// Maven Central sometimes answers 429 (Too Many Requests) to GitHub runners.
+// Google's mirror of Maven Central has the same files, so put it first everywhere.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def useMirror = { RepositoryHandler repos ->
+    def m = repos.maven { url = mirror; name = 'CentralMirror' }
+    repos.remove(m)
+    repos.addFirst(m)
+}
+beforeSettings { s ->
+    useMirror(s.pluginManagement.repositories)
+    useMirror(s.buildscript.repositories)
+}
+allprojects {
+    useMirror(buildscript.repositories)
+    useMirror(repositories)
+}

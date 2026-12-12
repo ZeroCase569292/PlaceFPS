@@ -77,6 +77,8 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: gradle-${{ matrix.project }}-${{ matrix.mc }}-${{ hashFiles(format('targets/{0}/*.gradle', matrix.project), format('targets/{0}/versions/{1}.properties', matrix.project, matrix.mc)) }}
+      - name: use the Maven Central mirror
+        run: mkdir -p ~/.gradle/init.d && cp .github/gradle/central-mirror.gradle ~/.gradle/init.d/
       - name: build
         working-directory: targets/${{ matrix.project }}
         run: |
