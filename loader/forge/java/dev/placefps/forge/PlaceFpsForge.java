@@ -23,7 +23,11 @@ public final class PlaceFpsForge {
     //~     FMLJavaModLoadingContext context = FMLJavaModLoadingContext.get();
     //#endif
         if (FMLEnvironment.dist != Dist.CLIENT) return;
-        ModCommon.setup(() -> new GamePlatform(FMLPaths.CONFIGDIR.get(), "Forge", "@MC_VERSION@", id -> ModList.get().isLoaded(id)));
+        //#if MC >= 26.1
+        ModCommon.setup(() -> new GamePlatform(FMLPaths.CONFIGDIR.get(), "Forge", "@MC_VERSION@", ModList::isLoaded));
+        //#else
+        //~ ModCommon.setup(() -> new GamePlatform(FMLPaths.CONFIGDIR.get(), "Forge", "@MC_VERSION@", id -> ModList.get().isLoaded(id)));
+        //#endif
         //#if MC >= 26.1
         RegisterKeyMappingsEvent.BUS.addListener(e -> { e.register(ModCommon.openKey); e.register(ModCommon.swapKey); });
         TickEvent.ClientTickEvent.Post.BUS.addListener(e -> ModCommon.onClientTick());

@@ -77,7 +77,10 @@ jobs:
           key: gradle-${{ matrix.project }}-${{ matrix.mc }}-${{ hashFiles(format('targets/{0}/*.gradle', matrix.project), format('targets/{0}/versions/{1}.properties', matrix.project, matrix.mc)) }}
       - name: build
         working-directory: targets/${{ matrix.project }}
-        run: chmod +x gradlew && ./gradlew build -Pmc=${{ matrix.mc }} --no-daemon --stacktrace
+        run: |
+          chmod +x gradlew
+          # Forge and Mojang download servers time out now and then, so retry up to 3 times
+          for i in 1 2 3; do ./gradlew build -Pmc=${{ matrix.mc }} --no-daemon --stacktrace && exit 0; echo "attempt $i failed"; sleep 30; done; exit 1
       - name: list jars
         run: ls -la targets/${{ matrix.project }}/build/libs/ ; find targets/${{ matrix.project }}/build -name "*.jar" -path "*libs*" | head
       - uses: actions/upload-artifact@v7
@@ -129,6 +132,7 @@ jobs:
   # The PlaceFPS self-test (-Dplacefps.selftest=true) drives the mod and fails the job on any failed check.
   runtime:
     needs: build
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
