@@ -287,7 +287,61 @@ public final class GamePlatform implements Platform {
         } catch (RuntimeException e) {
             log("Could not read server hints: " + e);
         }
+        try {
+            if (mc.player != null) {
+                for (int i = 0; i < 9; i++) {
+                    net.minecraft.world.item.ItemStack st = mc.player.getInventory().getItem(i);
+                    if (!st.isEmpty()) s.hotbar.add(st.getHoverName().getString());
+                }
+            }
+        } catch (RuntimeException e) {
+            log("Could not read hotbar: " + e);
+        }
+        // Tab list header/footer and boss bars are private fields: found by type, so this works with any field names.
+        try {
+            Object tab = fieldOfType(mc.gui, net.minecraft.client.gui.components.PlayerTabOverlay.class);
+            if (tab != null) {
+                StringBuilder t = new StringBuilder();
+                for (java.lang.reflect.Field f : tab.getClass().getDeclaredFields()) {
+                    if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || !Component.class.isAssignableFrom(f.getType())) continue;
+                    f.setAccessible(true);
+                    Object c = f.get(tab);
+                    if (c != null) t.append(((Component) c).getString()).append(' ');
+                }
+                s.tabList = t.toString();
+            }
+            Object boss = fieldOfType(mc.gui, net.minecraft.client.gui.components.BossHealthOverlay.class);
+            if (boss != null) {
+                for (java.lang.reflect.Field f : boss.getClass().getDeclaredFields()) {
+                    if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || !java.util.Map.class.isAssignableFrom(f.getType())) continue;
+                    f.setAccessible(true);
+                    Object m = f.get(boss);
+                    if (m == null) continue;
+                    for (Object ev : ((java.util.Map<?, ?>) m).values()) {
+                        if (ev instanceof net.minecraft.world.BossEvent) s.bossBars.add(((net.minecraft.world.BossEvent) ev).getName().getString());
+                    }
+                }
+            }
+        } catch (Throwable e) {
+            if (!warnedTabList) log("Could not read tab list or boss bars: " + e);
+            warnedTabList = true;
+        }
         return s;
+    }
+
+    private static boolean warnedTabList;
+
+    private static Object fieldOfType(Object owner, Class<?> type) throws IllegalAccessException {
+        if (owner == null) return null;
+        for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (!java.lang.reflect.Modifier.isStatic(f.getModifiers()) && type.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    return f.get(owner);
+                }
+            }
+        }
+        return null;
     }
 
     @Override public boolean inWorld() { return mc().level != null && mc().player != null; }

@@ -432,6 +432,16 @@ public final class PlaceFpsClientTest implements FabricClientGameTest {
                     ctx.waitFor(mc -> "regular".equals(mod().config.activeProfile), 20 * 60);
                     ctx.takeScreenshot("placefps-detect-survival-toast");
                 });
+                server.runCommand("scoreboard objectives setdisplay sidebar");
+                server.runCommand("bossbar add placefps:test \"SKY WARS - starting\"");
+                server.runCommand("bossbar set placefps:test players @a");
+                check("a boss bar (no scoreboard) is read and detected as PvP", () -> {
+                    ctx.waitFor(mc -> "pvp".equals(mod().config.activeProfile), 20 * 60);
+                    String why = ctx.computeOnClient(mc -> String.valueOf(mod().detected));
+                    LOG.info("Boss bar detection: {}", why);
+                    expect(why.contains("boss bar"), "detected=" + why);
+                });
+                server.runCommand("bossbar remove placefps:test");
                 ctx.runOnClient(mc -> Mc.setScreen(new PlaceScreen()));
                 ctx.waitTicks(5);
                 clickGui(ctx, tabX(ctx), tabY(ctx, 1));

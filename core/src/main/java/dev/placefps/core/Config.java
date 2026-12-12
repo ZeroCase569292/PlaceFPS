@@ -68,6 +68,8 @@ public final class Config {
     public static final class BatterySettings {
         public boolean enabled = true;
         public String profile = "battery";
+        /** Null in configs from before the desktop-PC battery fix: lets that fix run once. */
+        public Boolean desktopFix;
     }
 
     public static final class LagSaverSettings {

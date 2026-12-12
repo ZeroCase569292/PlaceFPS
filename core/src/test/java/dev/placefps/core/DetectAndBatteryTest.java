@@ -92,6 +92,37 @@ class DetectAndBatteryTest {
     }
 
     @Test
+    void readsFancyFontsTabListBossBarsAndHotbar() {
+        // Small caps and full-width letters, as many servers draw their scoreboards.
+        assertEquals(Kind.PVP, ServerDetector.guess(sig("", "", "ʙᴇᴅᴡᴀʀꜱ", "ꜰɪɴᴀʟ ᴋɪʟʟꜱ: 2")).kind);
+        assertEquals(Kind.SURVIVAL, ServerDetector.guess(sig("", "", "ＳＭＰ")).kind);
+        Signals tab = sig("", "", "");
+        tab.tabList = "You are playing on CRYSTAL PVP | store.example.net";
+        assertEquals(Kind.PVP, ServerDetector.guess(tab).kind);
+        Signals boss = sig("", "", "");
+        boss.bossBars.add("SKYWARS - Starting in 10s");
+        assertEquals(Kind.PVP, ServerDetector.guess(boss).kind);
+        Signals hub = sig("", "", "");
+        hub.hotbar.addAll(List.of("Game Menu", "Play Bed Wars", "Profile"));
+        hub.tabList = "Bed Wars lobby";
+        assertEquals(Kind.PVP, ServerDetector.guess(hub).kind);
+        Signals smp = sig("mc.example.net", "", "My Server", "Money: $1,200", "Claims: 2", "Playtime: 3h");
+        assertEquals(Kind.SURVIVAL, ServerDetector.guess(smp).kind);
+    }
+
+    @Test
+    void clearHintsSwitchAtOnceUnclearOnesWaitForASecondReading() {
+        FakePlatform p = new FakePlatform(dir);
+        PlaceFps m = PlaceFps.init(p);
+        p.signals = sig("play.network.net", "", "");
+        m.onJoin(new Place(Place.Kind.SERVER, "play.network.net", null));
+        assertNull(m.detected);
+        p.signals = sig("play.network.net", "", "BED WARS", "Final Kills: 0", "Beds Broken: 1");
+        m.detectNow(System.nanoTime());
+        assertEquals("pvp", m.config.activeProfile, "a clear scoreboard right after joining switches at once");
+    }
+
+    @Test
     void unplugSwitchesToBatteryAndPlugInSwitchesBack() {
         FakePlatform p = new FakePlatform(dir);
         PlaceFps m = PlaceFps.init(p);
@@ -123,5 +154,18 @@ class DetectAndBatteryTest {
         m.power = new PlaceFps.Power(true, false, 50);
         m.onTick();
         assertEquals("regular", m.config.activeProfile);
+    }
+
+    @Test
+    void windowsPowerStatusDecoding() {
+        // Desktop PC: "no system battery" flag. Must never count as on battery, whatever AC says.
+        assertFalse(Reflect.fromWindows(0, 128, 255).hasBattery());
+        assertTrue(Reflect.fromWindows(0, 128, 255).onAC());
+        assertTrue(Reflect.fromWindows(255, 255, 255).onAC());
+        // Laptop plugged in / unplugged / unknown AC.
+        assertTrue(Reflect.fromWindows(1, 8, 80).onAC());
+        assertFalse(Reflect.fromWindows(0, 1, 64).onAC());
+        assertEquals(64, Reflect.fromWindows(0, 1, 64).percent());
+        assertTrue(Reflect.fromWindows(255, 1, 64).onAC());
     }
 }

@@ -60,10 +60,22 @@ public final class PlaceFps {
 
     private void startPowerWatcher() {
         Thread t = new Thread(() -> {
+            boolean first = true, lastRawOnBattery = false;
             while (true) {
                 Power p = Reflect.power();
-                if (p == null) return; // OSHI not available: feature stays off
-                power = p;
+                if (p == null) {
+                    log("Battery: cannot read the power state here, so battery switching stays off");
+                    return;
+                }
+                if (first) {
+                    log(p.hasBattery() ? "Battery: laptop battery found (" + p.percent() + "%, " + (p.onAC() ? "plugged in" : "on battery") + ")"
+                            : "Battery: no battery found (desktop PC), battery switching will never trigger");
+                    first = false;
+                }
+                // "Unplugged" must be seen twice in a row (10 s apart) before it counts, so one odd reading never switches.
+                boolean rawOnBattery = p.hasBattery() && !p.onAC();
+                power = rawOnBattery && !lastRawOnBattery ? new Power(p.hasBattery(), true, p.percent()) : p;
+                lastRawOnBattery = rawOnBattery;
                 try {
                     Thread.sleep(10_000);
                 } catch (InterruptedException e) {
@@ -83,7 +95,18 @@ public final class PlaceFps {
 
     private void checkPower() {
         Power p = power;
-        if (p == null || !p.hasBattery()) return;
+        if (p == null) return;
+        if (config.battery.desktopFix == null) {
+            // Older versions could wrongly think a desktop PC was on battery and leave you on the Battery profile.
+            config.battery.desktopFix = true;
+            if (p.onAC() && config.activeProfile.equals(config.battery.profile)) {
+                Profile back = desiredProfile(new StringBuilder());
+                if (back == null || back.id.equals(config.battery.profile)) back = config.profile("regular");
+                if (back != null) applyProfile(back, true, p.hasBattery() ? "Plugged in: back to normal" : "No battery on this PC: back to normal");
+            }
+            save();
+        }
+        if (!p.hasBattery()) return;
         boolean onBattery = !p.onAC();
         if (onBattery == lastOnBattery) return;
         lastOnBattery = onBattery;
@@ -119,7 +142,7 @@ public final class PlaceFps {
     public void onTick() {
         ticks++;
         checkPower();
-        if (ticks % 100 == 0 && detectApplies() && platform.inWorld()) detectNow(System.nanoTime());
+        if (ticks % 60 == 0 && detectApplies() && platform.inWorld()) detectNow(System.nanoTime());
     }
 
     /** Re-reads the server hints. A new kind must be seen twice in a row and switches at most every 30 s. */
@@ -140,7 +163,9 @@ public final class PlaceFps {
             pendingKind = g.kind;
             pendingCount = 1;
         }
-        if (pendingCount < 2 || now - lastDetectSwitch < 30 * LiveTuning.SEC) return;
+        // Nothing detected yet and the hints are clear: switch now. Otherwise the new kind must be seen twice.
+        boolean clear = detected == null && g.margin >= 8;
+        if (!clear && (pendingCount < 2 || now - lastDetectSwitch < 30 * LiveTuning.SEC)) return;
         detected = g;
         lastDetectSwitch = now;
         pendingCount = 0;

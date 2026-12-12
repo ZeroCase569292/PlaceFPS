@@ -61,8 +61,52 @@ public final class Reflect {
 
     private static Object oshiHal;
 
-    /** Reads laptop battery state through OSHI. Slow-ish: call from a background thread. Null if unavailable. */
+    /**
+     * Reads the laptop battery state. Slow-ish: call from a background thread. Null if it cannot be read.
+     *
+     * <p>Windows: asks Windows itself (GetSystemPowerStatus, the same answer the taskbar battery icon uses), which
+     * clearly says "no system battery" on a desktop PC. OSHI alone is not trusted there: on some desktops it reports
+     * a phantom or UPS "battery" that looks unplugged. Other systems: OSHI, counting only a real battery that reports
+     * its capacity.
+     */
     public static PlaceFps.Power power() {
+        String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+        if (os.startsWith("windows")) {
+            PlaceFps.Power w = windowsPower();
+            if (w != null) return w;
+        }
+        return oshiPower();
+    }
+
+    /** kernel32 GetSystemPowerStatus through JNA (shipped with Minecraft), by reflection. */
+    static PlaceFps.Power windowsPower() {
+        try {
+            Class<?> fn = Class.forName("com.sun.jna.Function");
+            Class<?> mem = Class.forName("com.sun.jna.Memory");
+            Object f = fn.getMethod("getFunction", String.class, String.class).invoke(null, "kernel32", "GetSystemPowerStatus");
+            Object m = mem.getConstructor(long.class).newInstance(12L);
+            Object ok = fn.getMethod("invokeInt", Object[].class).invoke(f, (Object) new Object[]{m});
+            if (!(ok instanceof Integer) || (Integer) ok == 0) return null;
+            java.lang.reflect.Method getByte = mem.getMethod("getByte", long.class);
+            int ac = ((Byte) getByte.invoke(m, 0L)) & 0xFF;      // 0 = unplugged, 1 = plugged in, 255 = unknown
+            int flag = ((Byte) getByte.invoke(m, 1L)) & 0xFF;    // 128 = no system battery, 255 = unknown
+            int pct = ((Byte) getByte.invoke(m, 2L)) & 0xFF;     // 0-100, 255 = unknown
+            return fromWindows(ac, flag, pct);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Turns GetSystemPowerStatus values into a reading. Only "definitely unplugged" counts as on battery. */
+    static PlaceFps.Power fromWindows(int acLineStatus, int batteryFlag, int percent) {
+        boolean hasBattery = batteryFlag != 255 && (batteryFlag & 128) == 0;
+        boolean onAC = !hasBattery || acLineStatus != 0;
+        return new PlaceFps.Power(hasBattery, onAC, percent <= 100 ? percent : 0);
+    }
+
+    private static Object oshiHal;
+
+    static PlaceFps.Power oshiPower() {
         try {
             if (oshiHal == null) {
                 Object si = Class.forName("oshi.SystemInfo").getConstructor().newInstance();
@@ -75,12 +119,16 @@ public final class Reflect {
             double best = 0;
             for (Object s : sources) {
                 double pct = ((Number) ps.getMethod("getRemainingCapacityPercent").invoke(s)).doubleValue();
-                if (pct <= 0) continue; // desktops report no usable battery
+                int max = ((Number) ps.getMethod("getMaxCapacity").invoke(s)).intValue();
+                int design = ((Number) ps.getMethod("getDesignCapacity").invoke(s)).intValue();
+                String name = (String.valueOf(ps.getMethod("getName").invoke(s)) + " " + ps.getMethod("getDeviceName").invoke(s)).toLowerCase(java.util.Locale.ROOT);
+                if (pct <= 0 || (max <= 0 && design <= 0)) continue; // no real battery (desktops)
+                if (name.contains("ups") || name.contains("hid")) continue; // UPS units and wireless mice/keyboards are not the PC's battery
                 battery = true;
                 best = Math.max(best, pct);
                 boolean on = (Boolean) ps.getMethod("isPowerOnLine").invoke(s);
                 boolean discharging = (Boolean) ps.getMethod("isDischarging").invoke(s);
-                if (!on || discharging) online = false;
+                if (!on && discharging) online = false;
             }
             return new PlaceFps.Power(battery, !battery || online, (int) Math.round(best * 100));
         } catch (Throwable t) {
