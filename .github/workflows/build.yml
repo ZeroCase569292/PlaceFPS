@@ -48,7 +48,7 @@ jobs:
           - { loader: neoforge, project: neoforge, mc: '26.2' }
           - { loader: neoforge, project: neoforge, mc: '26.3' }
           - { loader: forge, project: forge-legacy, mc: '1.20.1' }
-          - { loader: forge, project: forge-legacy, mc: '1.20.4' }
+          - { loader: forge, project: forge-fg6, mc: '1.20.4' }
           - { loader: forge, project: forge, mc: '1.20.6' }
           - { loader: forge, project: forge, mc: '1.21.1' }
           - { loader: forge, project: forge, mc: '1.21.4' }

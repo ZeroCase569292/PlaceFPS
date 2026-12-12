@@ -12,5 +12,5 @@ jobs:
       - uses: actions/setup-java@v5
         with: { java-version: "17\n21", distribution: 'temurin' }
       - name: build
-        working-directory: targets/forge-legacy
-        run: chmod +x gradlew && ./gradlew build -Pmc=${{ matrix.mc }} --no-daemon --stacktrace 2>&1 | grep -v "^[[:space:]]*at " | tail -80; ls -la build/libs
+        working-directory: targets/forge-fg6
+        run: chmod +x gradlew && ./gradlew build -Pmc=${{ matrix.mc }} --no-daemon --stacktrace 2>&1 | grep -v "^[[:space:]]*at " | tail -80; ls -la build/libs; unzip -l build/libs/*.jar | grep -c class; unzip -p build/libs/placefps-1.0.0+forge-1.20.4.jar dev/placefps/mc/Mc.class | strings | grep -E 'm_[0-9]+_|getKey' | head -5
