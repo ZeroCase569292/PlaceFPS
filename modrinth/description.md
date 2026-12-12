@@ -22,7 +22,7 @@ You set up a profile once, and it switches by itself when you join a server, ope
 
 **Shows you if it helped.** After a switch it measures and shows something like *Regular: 16 -> 28 FPS (+81%)*.
 
-**Laptop mode.** Unplug and it moves to your battery profile, plug back in and it goes back. Desktop PCs are never treated as on battery.
+**Laptop mode.** Unplug and it moves to your battery profile, plug back in and it goes back. A desktop PC with no battery is never treated as on battery.
 
 **Lag-spike saver.** During a real FPS drop it lowers render distance for a bit, then puts it back. It won't flicker back and forth, and you can make it gentler or turn it off.
 
@@ -44,15 +44,17 @@ I tested on a GitHub test machine with **no graphics card at all**, same world, 
 | Minecraft's defaults | 16 |
 | PlaceFPS "Balanced" | 30 |
 
-PlaceFPS itself costs under 0.1 ms per frame. Your results depend on your PC. PlaceFPS doesn't change how Minecraft renders, it picks better settings for your hardware, so it works fine next to Sodium and other performance mods.
+PlaceFPS itself is light: 0.08 ms per frame on 26.3, and under 0.5 ms on every version tested. Your results depend on your PC. PlaceFPS doesn't change how Minecraft renders, it picks better settings for your hardware, so it should sit fine next to Sodium and other performance mods. I haven't tested that combo yet, though.
 
 ## Fair play
 
-No macros, no autoclicker, no cheats. It only changes your own options, the same ones you could change yourself in the settings menu, so it's fine on servers that ban unfair mods.
+No macros, no autoclicker, no cheats. It only changes your own options, the same ones you could change yourself in the settings menu. It gives you nothing a normal player couldn't set by hand.
 
 ## Versions
 
 Fabric, Forge and NeoForge, Minecraft 1.20.1 to 26.3. Every file is tested by starting the real game with that loader and version. The Fabric version needs Fabric API. Iris is optional.
+
+Not tested yet: switching Iris shaders on and off, and a real laptop being unplugged. If you try either, let me know how it goes.
 
 Your settings are saved in `config/placefps.json`. The same file works on every loader, so you can copy it between setups.
 
