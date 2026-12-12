@@ -85,7 +85,7 @@ public final class ModCommon {
         if (mod == null) return;
         hudCalls++;
         long t0 = System.nanoTime();
-        Hud.render(mod, g, g.width(), g.height(), false);
+        g.batch(() -> Hud.render(mod, g, g.width(), g.height(), false));
         mod.addOwnNanos(System.nanoTime() - t0);
     }
 

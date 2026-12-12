@@ -17,6 +17,15 @@ public final class GfxImpl implements Gfx {
 
     public int width() { return g.guiWidth(); }
 
+    /** Runs drawing code as one batch where the game supports it (1.20-1.21.5 otherwise flushes every fill). */
+    public void batch(Runnable r) {
+        //#if MC < 1.21.2
+        //~ g.drawManaged(r);
+        //#else
+        r.run();
+        //#endif
+    }
+
     public int height() { return g.guiHeight(); }
 
     @Override public void fill(int x1, int y1, int x2, int y2, int argb) {

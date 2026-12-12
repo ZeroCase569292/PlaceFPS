@@ -36,3 +36,14 @@ processResources {
 	inputs.properties props
 	filesMatching('META-INF/*.toml') { expand props }
 }
+
+// Forge wants a pack.mcmeta in every mod jar (else it shows a load warning screen). Formats are Mojang's own numbers.
+def genPack = layout.buildDirectory.dir('generated/packmeta').get().asFile
+def mcNumber = { String v -> def p = v.tokenize('.').collect { it as int }; while (p.size() < 3) p << 0; p[0] * 10000 + p[1] * 100 + p[2] }
+genPack.mkdirs()
+int pr = project.pack_res as int, pd = project.pack_data as int
+new File(genPack, 'pack.mcmeta').text = mcNumber(project.minecraft_version) >= 12109
+	? """{ "pack": { "description": "PlaceFPS resources", "min_format": ${Math.min(pr, pd)}, "max_format": ${Math.max(pr, pd)} } }\n"""
+	: (pr == pd ? """{ "pack": { "description": "PlaceFPS resources", "pack_format": ${pr} } }\n"""
+	            : """{ "pack": { "description": "PlaceFPS resources", "pack_format": ${pr}, "supported_formats": [${Math.min(pr, pd)}, ${Math.max(pr, pd)}] } }\n""")
+sourceSets.main.resources.srcDir genPack

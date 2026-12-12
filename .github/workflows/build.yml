@@ -80,7 +80,7 @@ jobs:
         run: |
           chmod +x gradlew
           # Forge and Mojang download servers time out now and then, so retry up to 3 times
-          for i in 1 2 3; do ./gradlew build -Pmc=${{ matrix.mc }} --no-daemon --stacktrace && exit 0; echo "attempt $i failed"; sleep 30; done; exit 1
+          for i in 1 2 3; do ./gradlew build -Pmc=${{ matrix.mc }} --no-daemon --stacktrace && exit 0; echo "attempt $i failed"; rm -rf ~/.gradle/caches/minecraftforge/forgegradle/mavenizer; sleep 30; done; exit 1
       - name: list jars
         run: ls -la targets/${{ matrix.project }}/build/libs/ ; find targets/${{ matrix.project }}/build -name "*.jar" -path "*libs*" | head
       - uses: actions/upload-artifact@v7

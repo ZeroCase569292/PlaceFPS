@@ -34,7 +34,8 @@ public final class PlaceScreen extends Screen {
     //#else
     //~ @Override
     //~ public void render(net.minecraft.client.gui.GuiGraphics g, int mouseX, int mouseY, float delta) {
-    //~     ui.render(new GfxImpl(g), this.width, this.height, mouseX, mouseY);
+    //~     GfxImpl gfx = new GfxImpl(g);
+    //~     gfx.batch(() -> ui.render(gfx, this.width, this.height, mouseX, mouseY));
     //~ }
     //#endif
 
