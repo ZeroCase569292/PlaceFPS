@@ -1,0 +1,3 @@
+plugins { id 'java-library'; id 'net.neoforged.moddev' version '2.0.150' }
+neoForge { version = project.neo_version }
+tasks.register('printCp') { doLast { println "CP=" + sourceSets.main.compileClasspath.asPath } }

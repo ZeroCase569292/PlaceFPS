@@ -1,0 +1,39 @@
+name: probe-loaders
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: neo-1.20.4, dir: neoforge, props: '-Pneo_version=20.4.253' }
+          - { id: neo-1.20.6, dir: neoforge, props: '-Pneo_version=20.6.144' }
+          - { id: neo-1.21.1, dir: neoforge, props: '-Pneo_version=21.1.268' }
+          - { id: neo-1.21.5, dir: neoforge, props: '-Pneo_version=21.5.101' }
+          - { id: neo-1.21.10, dir: neoforge, props: '-Pneo_version=21.10.64' }
+          - { id: neo-26.3, dir: neoforge, props: '-Pneo_version=26.3.0.119' }
+          - { id: forge-1.20.1, dir: forge-legacy, props: '-Pminecraft_version=1.20.1 -Pforge_version=47.4.28' }
+          - { id: forge-1.20.4, dir: forge-fg7, props: '-Pminecraft_version=1.20.4 -Pforge_version=49.2.13 -Pjava_version=17' }
+          - { id: forge-1.21.1, dir: forge-fg7, props: '-Pminecraft_version=1.21.1 -Pforge_version=52.1.20 -Pjava_version=21' }
+          - { id: forge-1.21.5, dir: forge-fg7, props: '-Pminecraft_version=1.21.5 -Pforge_version=55.1.18 -Pjava_version=21' }
+          - { id: forge-1.21.8, dir: forge-fg7, props: '-Pminecraft_version=1.21.8 -Pforge_version=58.1.26 -Pjava_version=21' }
+          - { id: forge-26.3, dir: forge-fg7, props: '-Pminecraft_version=26.3 -Pforge_version=66.1.11 -Pjava_version=25' }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { java-version: "17\n21\n25", distribution: 'temurin' }
+      - name: probe
+        working-directory: probe/${{ matrix.dir }}
+        run: |
+          chmod +x gradlew
+          ./gradlew printCp ${{ matrix.props }} --no-daemon > out.txt 2>&1 || (tail -60 out.txt; exit 1)
+          CP=$(grep '^CP=' out.txt | sed 's/^CP=//')
+          mkdir -p $GITHUB_WORKSPACE/probe-out
+          OUT=$GITHUB_WORKSPACE/probe-out/${{ matrix.id }}.txt
+          echo "$CP" | tr ':' '\n' | sed 's#.*/##' > $OUT
+          while read c; do echo "=== $c"; javap -public -cp "$CP" "$c" 2>&1 | head -120; done < ../loader-classes.txt >> $OUT
+          while read c; do echo "=== $c"; javap -public -cp "$CP" "$c" 2>&1 | head -400; done < ../multi-classes.txt >> $OUT
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'probe-${{ matrix.id }}', path: probe-out/ }
