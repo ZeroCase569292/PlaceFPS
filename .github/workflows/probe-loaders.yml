@@ -7,17 +7,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: neo-1.20.4, dir: neoforge, props: '-Pneo_version=20.4.253' }
-          - { id: neo-1.20.6, dir: neoforge, props: '-Pneo_version=20.6.144' }
-          - { id: neo-1.21.1, dir: neoforge, props: '-Pneo_version=21.1.268' }
-          - { id: neo-1.21.5, dir: neoforge, props: '-Pneo_version=21.5.101' }
-          - { id: neo-1.21.10, dir: neoforge, props: '-Pneo_version=21.10.64' }
-          - { id: neo-26.3, dir: neoforge, props: '-Pneo_version=26.3.0.119' }
-          - { id: forge-1.20.1, dir: forge-legacy, props: '-Pminecraft_version=1.20.1 -Pforge_version=47.4.28' }
-          - { id: forge-1.20.4, dir: forge-fg7, props: '-Pminecraft_version=1.20.4 -Pforge_version=49.2.13 -Pjava_version=17' }
+          - { id: forge-1.20.6, dir: forge-fg7, props: '-Pminecraft_version=1.20.6 -Pforge_version=50.2.14 -Pjava_version=21' }
           - { id: forge-1.21.1, dir: forge-fg7, props: '-Pminecraft_version=1.21.1 -Pforge_version=52.1.20 -Pjava_version=21' }
           - { id: forge-1.21.5, dir: forge-fg7, props: '-Pminecraft_version=1.21.5 -Pforge_version=55.1.18 -Pjava_version=21' }
-          - { id: forge-1.21.8, dir: forge-fg7, props: '-Pminecraft_version=1.21.8 -Pforge_version=58.1.26 -Pjava_version=21' }
           - { id: forge-26.3, dir: forge-fg7, props: '-Pminecraft_version=26.3 -Pforge_version=66.1.11 -Pjava_version=25' }
     steps:
       - uses: actions/checkout@v6
@@ -33,7 +25,8 @@ jobs:
           OUT=$GITHUB_WORKSPACE/probe-out/${{ matrix.id }}.txt
           echo "$CP" | tr ':' '\n' | sed 's#.*/##' > $OUT
           while read c; do echo "=== $c"; javap -public -cp "$CP" "$c" 2>&1 | head -120; done < ../loader-classes.txt >> $OUT
-          while read c; do echo "=== $c"; javap -public -cp "$CP" "$c" 2>&1 | head -400; done < ../multi-classes.txt >> $OUT
+          for j in $(echo "$CP" | tr ':' ' '); do case "$j" in *forge*|*minecraft*) echo "### JAR $j" >> $OUT; unzip -l "$j" 2>/dev/null | grep -E "client/event/.*(Gui|Overlay|Tick|Frame).*\.class|gui/overlay/|ModList|FMLPaths|loading/FMLEnvironment" | awk '{print $4}' >> $OUT ;; esac; done
+          for c in net.minecraftforge.fml.ModList net.minecraftforge.fml.loading.FMLPaths net.minecraftforge.fml.loading.FMLEnvironment net.minecraftforge.client.gui.overlay.ForgeLayeredDraw net.minecraftforge.client.event.AddGuiOverlayLayersEvent net.minecraftforge.client.event.RenderGuiEvent\$Post net.minecraftforge.client.event.CustomizeGuiOverlayEvent\$DebugText; do echo "=== $c" >> $OUT; javap -public -cp "$CP" "$c" >> $OUT 2>&1; done
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: 'probe-${{ matrix.id }}', path: probe-out/ }
