@@ -21,6 +21,9 @@ Tip: play for about a minute first, so the optimizer can use your real FPS as we
 | Auto-switch | Join a world. Open This place, then "Use <profile> here". Leave and rejoin: you get the toast and the settings switch |
 | Custom profile | Profiles, then "Save current", type a name, pick "Optimize for my PC: <style>" or "Keep my settings", then Create |
 | Smart optimizer | Open any profile: the card at the top shows your PC score. Pick a style, press Optimize, then "Save and apply". The Performance tab has the same card with "Optimize + apply". Revert undoes it |
+| Server-type detect | Join a server you never set a profile for. It reads the server name, MOTD and sidebar scoreboard, then switches (PvP -> PvP, Survival -> Regular, Creative -> Pretty) and says why in the top-right corner. Change it in Settings |
+| Laptop battery | Unplug the charger: switches to Laptop / Battery. Plug it back in: switches back. Settings > Laptop battery |
+| FPS proof | About 15 s after you switch profiles while playing, the corner shows your measured FPS before and after |
 | Edit keybinds per profile | Profiles, click a card, then "Edit keybinds" |
 | FPS graph | Performance tab. Turn on "FPS graph on HUD" for the small corner graph |
 | Undo | The Undo button at the bottom left |

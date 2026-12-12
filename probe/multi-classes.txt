@@ -42,3 +42,17 @@ net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 net.fabricmc.fabric.api.client.gametest.v1.TestInput
 net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldBuilder
 org.joml.Matrix3x2fStack
+net.minecraft.world.scores.Scoreboard
+net.minecraft.world.scores.Objective
+net.minecraft.world.scores.DisplaySlot
+net.minecraft.world.scores.PlayerScoreEntry
+net.minecraft.world.scores.Score
+net.minecraft.world.scores.PlayerTeam
+net.minecraft.client.multiplayer.MultiPlayerGameMode
+net.minecraft.world.level.GameType
+net.minecraft.client.gui.Font
+net.minecraft.client.gui.components.toasts.ToastComponent
+net.minecraft.client.ToggleKeyMapping
+net.minecraft.client.renderer.GameRenderer
+com.mojang.blaze3d.systems.RenderSystem
+net.minecraft.client.DeltaTracker
