@@ -58,7 +58,12 @@ public final class PlaceFpsForge {
         //#endif
         //~ bus.addListener((ClientPlayerNetworkEvent.LoggingIn e) -> ModCommon.onJoin());
         //~ bus.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> ModCommon.onLeave());
+        //#if MC >= 1.20.5
+        //~ modBus.addListener((net.minecraftforge.client.event.AddGuiOverlayLayersEvent e) ->
+        //~         e.getLayeredDraw().add(dev.placefps.mc.Mc.id("hud"), (g, dt) -> ModCommon.renderHud(new GfxImpl(g))));
+        //#else
         //~ bus.addListener((net.minecraftforge.client.event.RenderGuiEvent.Post e) -> ModCommon.renderHud(new GfxImpl(e.getGuiGraphics())));
+        //#endif
         //#endif
     }
 }
