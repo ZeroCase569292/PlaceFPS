@@ -59,7 +59,6 @@ public final class Reflect {
 
     // ------------------------------------------------------------------ battery (OSHI ships with Minecraft)
 
-    private static Object oshiHal;
 
     /**
      * Reads the laptop battery state. Slow-ish: call from a background thread. Null if it cannot be read.
