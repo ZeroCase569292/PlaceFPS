@@ -1,0 +1,16 @@
+name: legacy-forge-check
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ['1.20.1', '1.20.4']
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { java-version: "17\n21", distribution: 'temurin' }
+      - name: build
+        working-directory: targets/forge-legacy
+        run: chmod +x gradlew && ./gradlew build -Pmc=${{ matrix.mc }} --no-daemon --stacktrace 2>&1 | tail -60; ls -la build/libs
