@@ -1,0 +1,98 @@
+// Tiny source preprocessor shared by every target.
+//   //#if MC >= 1.21.9 && FABRIC
+//   ...code...
+//   //#else
+//   ...other code...
+//   //#endif
+// Inactive lines are commented out ("//~ "), so line numbers stay the same.
+// Conditions: MC <op> <version>, FABRIC, FORGE, NEOFORGE, ! (not), &&, ||.
+
+static int mcNum(String v) {
+    def p = v.tokenize('.').collect { it as int }
+    while (p.size() < 3) p << 0
+    return p[0] * 10000 + p[1] * 100 + p[2]
+}
+
+static boolean evalAtom(String a, int mc, String loader) {
+    a = a.trim()
+    if (a.startsWith('!')) return !evalAtom(a.substring(1), mc, loader)
+    def m = a =~ /^MC\s*(>=|<=|==|!=|>|<)\s*([0-9.]+)$/
+    if (m.matches()) {
+        int v = mcNum(m.group(2))
+        switch (m.group(1)) {
+            case '>=': return mc >= v
+            case '<=': return mc <= v
+            case '>': return mc > v
+            case '<': return mc < v
+            case '==': return mc == v
+            default: return mc != v
+        }
+    }
+    if (a in ['FABRIC', 'FORGE', 'NEOFORGE']) return a == loader
+    throw new GradleException("Bad preprocessor condition: " + a)
+}
+
+static boolean evalCond(String c, int mc, String loader) {
+    return c.split(/\|\|/).any { or -> or.split('&&').every { evalAtom(it, mc, loader) } }
+}
+
+static String preprocess(String text, int mc, String loader, String name, boolean java) {
+    def out = new StringBuilder()
+    def stack = []   // each: [parentActive, branchTaken, active]
+    boolean active = true
+    text.eachLine { line ->
+        def t = line.trim()
+        if (t.startsWith('//#if ')) {
+            boolean c = evalCond(t.substring(6), mc, loader)
+            stack.push([active, c])
+            active = active && c
+            if (java) out.append(line).append('\n')
+        } else if (t.startsWith('//#elif ')) {
+            if (stack.isEmpty()) throw new GradleException("#elif without #if in " + name)
+            def top = stack.pop()
+            boolean c = !top[1] && evalCond(t.substring(8), mc, loader)
+            stack.push([top[0], top[1] || c])
+            active = top[0] && c
+            if (java) out.append(line).append('\n')
+        } else if (t == '//#else') {
+            if (stack.isEmpty()) throw new GradleException("#else without #if in " + name)
+            def top = stack.pop()
+            stack.push([top[0], true])
+            active = top[0] && !top[1]
+            if (java) out.append(line).append('\n')
+        } else if (t == '//#endif') {
+            if (stack.isEmpty()) throw new GradleException("#endif without #if in " + name)
+            def top = stack.pop()
+            active = top[0]
+            if (java) out.append(line).append('\n')
+        } else if (active) {
+            int ind = line.length() - line.stripLeading().length()
+            String rest = line.substring(ind)
+            if (rest.startsWith('//~ ')) out.append(line.substring(0, ind)).append(rest.substring(4)).append('\n')
+            else if (rest == '//~') out.append('\n')
+            else out.append(line).append('\n')
+        } else if (java) {
+            int ind = line.length() - line.stripLeading().length()
+            String rest = line.substring(ind)
+            if (rest.isEmpty() || rest.startsWith('//~')) out.append(line).append('\n')
+            else out.append(line.substring(0, ind)).append('//~ ').append(rest).append('\n')
+        }
+    }
+    if (!stack.isEmpty()) throw new GradleException("Unclosed #if in " + name)
+    return out.toString()
+}
+
+ext.preprocessInto = { File srcDir, File outDir, String mcVersion, String loader ->
+    int mc = mcNum(mcVersion)
+    project.delete(outDir)
+    srcDir.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+        def rel = srcDir.toPath().relativize(f.toPath()).toString()
+        def target = new File(outDir, rel)
+        target.parentFile.mkdirs()
+        if (f.name.endsWith('.java') || f.name.endsWith('.json') || f.name.endsWith('.toml')) {
+            target.text = preprocess(f.getText('UTF-8'), mc, loader, rel, f.name.endsWith('.java')).replace('@MC_VERSION@', mcVersion)
+        } else {
+            target.bytes = f.bytes
+        }
+    }
+}

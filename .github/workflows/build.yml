@@ -23,25 +23,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { target: fabric-26.3, java: '25' }
+        loader: [fabric]
+        mc: ['1.20.1', '1.20.4', '1.20.6', '1.21.1', '1.21.4', '1.21.5', '1.21.8', '1.21.10', '1.21.11', '26.1.2', '26.2', '26.3']
+    name: build ${{ matrix.loader }} ${{ matrix.mc }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
-        with: { java-version: '${{ matrix.java }}', distribution: 'temurin' }
+        with: { java-version: '25', distribution: 'temurin' }
       - uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ matrix.target }}-${{ hashFiles(format('targets/{0}/**/*.gradle*', matrix.target), format('targets/{0}/gradle.properties', matrix.target)) }}
-      - name: build ${{ matrix.target }}
-        working-directory: targets/${{ matrix.target }}
-        run: chmod +x gradlew && ./gradlew build --no-daemon --stacktrace
+          key: gradle-${{ matrix.loader }}-${{ matrix.mc }}-${{ hashFiles(format('targets/{0}/*.gradle', matrix.loader), format('targets/{0}/versions/{1}.properties', matrix.loader, matrix.mc)) }}
+      - name: build
+        working-directory: targets/${{ matrix.loader }}
+        run: chmod +x gradlew && ./gradlew build -Pmc=${{ matrix.mc }} --no-daemon --stacktrace
       - uses: actions/upload-artifact@v7
         with:
-          name: placefps-${{ matrix.target }}
-          path: targets/${{ matrix.target }}/build/libs/*.jar
+          name: placefps-${{ matrix.loader }}-${{ matrix.mc }}
+          path: targets/${{ matrix.loader }}/build/libs/*.jar
 
   ingame-fabric:
     needs: core-tests
@@ -51,32 +52,32 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: fabric-26.3, java: '25' }
+          - { mc: '26.3' }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
-        with: { java-version: '${{ matrix.java }}', distribution: 'temurin' }
+        with: { java-version: '25', distribution: 'temurin' }
       - uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ matrix.target }}-${{ hashFiles(format('targets/{0}/**/*.gradle*', matrix.target), format('targets/{0}/gradle.properties', matrix.target)) }}
+          key: gradle-fabric-${{ matrix.mc }}-${{ hashFiles('targets/fabric/*.gradle', format('targets/fabric/versions/{0}.properties', matrix.mc)) }}
       - name: install virtual display and software GPU drivers
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-utils libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 > /dev/null
       - name: run real Minecraft client with PlaceFPS (client gametest)
-        working-directory: targets/${{ matrix.target }}
+        working-directory: targets/fabric
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
-        run: chmod +x gradlew && xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runClientGameTest --no-daemon --stacktrace
+        run: chmod +x gradlew && xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runClientGameTest -Pmc=${{ matrix.mc }} -Pgametest --no-daemon --stacktrace
       - name: collect results
         if: always()
         run: |
           mkdir -p out
-          cd targets/${{ matrix.target }}
+          cd targets/fabric
           find . -path ./build/libs -prune -o \( -name 'placefps-test-results.txt' -o -name 'latest.log' -o -name 'placefps*.json' \) -print -exec cp --parents {} ../../out/ \; || true
           find . -name '*.png' -path '*screenshots*' -exec cp --parents {} ../../out/ \; || true
           grep -h "PLACEFPS-TEST" $(find . -name latest.log) 2>/dev/null | tail -60 || true
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: 'ingame-${{ matrix.target }}', path: out/ }
+        with: { name: 'ingame-fabric-${{ matrix.mc }}', path: out/ }

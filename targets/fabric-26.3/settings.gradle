@@ -1,8 +1,0 @@
-pluginManagement {
-	repositories {
-		maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
-		mavenCentral()
-		gradlePluginPortal()
-	}
-}
-rootProject.name = 'placefps-fabric-26.3'

@@ -1,0 +1,77 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}" apply false
+}
+
+def vp = new Properties()
+file("versions/${project.mc}.properties").withInputStream { vp.load(it) }
+vp.each { k, v -> project.ext.set(k, v) }
+boolean remap = vp.remap == 'true'
+apply plugin: remap ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
+apply from: '../../gradle-shared/preprocess.gradle'
+
+version = "${project.mod_version}+fabric-${project.minecraft_version}"
+group = 'dev.placefps'
+base { archivesName = 'placefps' }
+
+def genJava = layout.buildDirectory.dir('generated/pp/java').get().asFile
+def genRes = layout.buildDirectory.dir('generated/pp/resources').get().asFile
+def genTest = layout.buildDirectory.dir('generated/pp/gametest').get().asFile
+tasks.register('preprocessSources') {
+	inputs.dir('../../platform/java'); inputs.dir('../../loader/fabric'); inputs.property('mc', project.mc)
+	outputs.dirs(genJava, genRes)
+	doLast {
+		preprocessInto(file('../../platform/java'), new File(genJava, 'platform'), project.minecraft_version, 'FABRIC')
+		preprocessInto(file('../../loader/fabric/java'), new File(genJava, 'loader'), project.minecraft_version, 'FABRIC')
+		preprocessInto(file('../../loader/fabric/resources'), genRes, project.minecraft_version, 'FABRIC')
+		if (file('../../loader/fabric/gametest').exists()) preprocessInto(file('../../loader/fabric/gametest'), genTest, project.minecraft_version, 'FABRIC')
+	}
+}
+// Preprocess while configuring too, so source sets see the files.
+preprocessInto(file('../../platform/java'), new File(genJava, 'platform'), project.minecraft_version, 'FABRIC')
+preprocessInto(file('../../loader/fabric/java'), new File(genJava, 'loader'), project.minecraft_version, 'FABRIC')
+preprocessInto(file('../../loader/fabric/resources'), genRes, project.minecraft_version, 'FABRIC')
+
+sourceSets.main.java.srcDirs = ['../../core/src/main/java', new File(genJava, 'platform'), new File(genJava, 'loader')]
+sourceSets.main.resources.srcDirs = ['../../common-resources', genRes]
+
+boolean gametest = project.hasProperty('gametest')
+if (gametest) {
+	preprocessInto(file('../../loader/fabric/gametest'), genTest, project.minecraft_version, 'FABRIC')
+	fabricApi {
+		configureTests {
+			createSourceSet = true
+			modId = 'placefps-gametest'
+			enableGameTests = false
+			enableClientGameTests = true
+			eula = true
+		}
+	}
+	sourceSets.gametest.java.srcDirs = [new File(genTest, 'java')]
+	sourceSets.gametest.resources.srcDirs = [new File(genTest, 'resources')]
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	if (remap) {
+		mappings loom.officialMojangMappings()
+		modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+		modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	} else {
+		implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+		implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	}
+}
+
+processResources {
+	def props = [version: project.mod_version, mc_range: project.minecraft_version, loader_version: project.loader_version, java_version: project.java_version]
+	inputs.properties props
+	filesMatching('fabric.mod.json') { expand props }
+}
+
+tasks.withType(JavaCompile).configureEach { it.options.release = project.java_version as int; it.options.encoding = 'UTF-8' }
+java {
+	sourceCompatibility = JavaVersion.toVersion(project.java_version)
+	targetCompatibility = JavaVersion.toVersion(project.java_version)
+}
+jar { from('../../LICENSE') { rename { 'LICENSE_placefps' } } }
