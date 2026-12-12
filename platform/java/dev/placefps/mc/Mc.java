@@ -60,9 +60,9 @@ public final class Mc {
         int code = InputConstants.getKey(defaultKey).getValue();
         //#if MC >= 1.21.9
         if (category == null) category = KeyMapping.Category.register(id("main"));
-        return new KeyMapping("key.placefps." + name, InputConstants.Type.KEYBOARD, code, category);
+        return new KeyMapping("key.placefps." + name, code, category);
         //#else
-        //~ return new KeyMapping("key.placefps." + name, InputConstants.Type.KEYBOARD, code, "key.categories.placefps");
+        //~ return new KeyMapping("key.placefps." + name, code, "key.categories.placefps");
         //#endif
     }
 
