@@ -1,0 +1,48 @@
+name: publish to Modrinth
+# Run by hand from the Actions tab. Needs:
+#   secret   MODRINTH_TOKEN       (a Modrinth personal access token with "Create versions" permission; you add it, nobody else sees it)
+#   variable MODRINTH_PROJECT_ID  (your project's ID from its Modrinth page)
+# It refuses to publish unless the chosen build run passed completely (every build + every in-game test).
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'ID of a fully green "build" run (from its URL)'
+        required: true
+      version_type:
+        description: 'release, beta or alpha'
+        default: 'release'
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: check that the build run passed everything
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh run view ${{ inputs.run_id }} --json conclusion,headSha,workflowName,jobs > run.json
+          python3 - <<'PY'
+          import json, sys
+          r = json.load(open('run.json'))
+          if r['workflowName'] != 'build': sys.exit('not a build run')
+          bad = [j['name'] for j in r['jobs'] if j['conclusion'] != 'success']
+          if r['conclusion'] != 'success' or bad: sys.exit('refusing to publish, not everything passed: ' + ', '.join(bad))
+          ingame = [j['name'] for j in r['jobs'] if j['name'].startswith('in-game ')]
+          print(len(ingame), 'in-game tests passed')
+          if len(ingame) < 35: sys.exit('expected 35 in-game tests, found ' + str(len(ingame)))
+          PY
+      - name: download the tested jars
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh run download ${{ inputs.run_id }} --pattern 'placefps-*' --dir jars && find jars -name '*.jar' | sort
+      - name: upload versions
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
+          VERSION_TYPE: ${{ inputs.version_type }}
+        run: python3 .github/scripts/modrinth_publish.py jars

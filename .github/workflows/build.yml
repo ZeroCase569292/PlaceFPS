@@ -140,13 +140,39 @@ jobs:
       matrix:
         include:
           - { loader: fabric, mc: '1.20.1', java: '17', fabric_api: '0.92.13' }
+          - { loader: fabric, mc: '1.20.4', java: '17', fabric_api: '0.97.3' }
+          - { loader: fabric, mc: '1.20.6', java: '21', fabric_api: '0.100.8' }
+          - { loader: fabric, mc: '1.21.1', java: '21', fabric_api: '0.116.19' }
           - { loader: fabric, mc: '1.21.4', java: '21', fabric_api: '0.119.4' }
+          - { loader: fabric, mc: '1.21.5', java: '21', fabric_api: '0.128.2' }
+          - { loader: fabric, mc: '1.21.8', java: '21', fabric_api: '0.136.1' }
+          - { loader: fabric, mc: '1.21.10', java: '21', fabric_api: '0.138.4' }
+          - { loader: fabric, mc: '1.21.11', java: '21', fabric_api: '0.141.7' }
+          - { loader: fabric, mc: '26.1.2', java: '25', fabric_api: '0.155.4' }
+          - { loader: fabric, mc: '26.2', java: '25', fabric_api: '0.161.1' }
           - { loader: fabric, mc: '26.3', java: '25', fabric_api: '0.169.0' }
           - { loader: neoforge, mc: '1.20.4', java: '17' }
+          - { loader: neoforge, mc: '1.20.6', java: '21' }
+          - { loader: neoforge, mc: '1.21.1', java: '21' }
           - { loader: neoforge, mc: '1.21.4', java: '21' }
+          - { loader: neoforge, mc: '1.21.5', java: '21' }
+          - { loader: neoforge, mc: '1.21.8', java: '21' }
+          - { loader: neoforge, mc: '1.21.10', java: '21' }
+          - { loader: neoforge, mc: '1.21.11', java: '21' }
+          - { loader: neoforge, mc: '26.1.2', java: '25' }
+          - { loader: neoforge, mc: '26.2', java: '25' }
           - { loader: neoforge, mc: '26.3', java: '25' }
           - { loader: forge, mc: '1.20.1', java: '17' }
+          - { loader: forge, mc: '1.20.4', java: '17' }
+          - { loader: forge, mc: '1.20.6', java: '21' }
+          - { loader: forge, mc: '1.21.1', java: '21' }
           - { loader: forge, mc: '1.21.4', java: '21' }
+          - { loader: forge, mc: '1.21.5', java: '21' }
+          - { loader: forge, mc: '1.21.8', java: '21' }
+          - { loader: forge, mc: '1.21.10', java: '21' }
+          - { loader: forge, mc: '1.21.11', java: '21' }
+          - { loader: forge, mc: '26.1.2', java: '25' }
+          - { loader: forge, mc: '26.2', java: '25' }
           - { loader: forge, mc: '26.3', java: '25' }
     name: in-game ${{ matrix.loader }} ${{ matrix.mc }}
     steps:

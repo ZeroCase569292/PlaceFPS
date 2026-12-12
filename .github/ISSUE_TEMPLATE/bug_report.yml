@@ -1,0 +1,27 @@
+name: Bug report
+description: Something in PlaceFPS doesn't work right
+labels: [bug]
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: Minecraft version and loader
+      placeholder: e.g. 1.21.4 Fabric, or 1.20.1 Forge
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations: { required: true }
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log or crash report
+      description: Paste logs/latest.log or the crash report (or a mclo.gs link). Lines starting with "PlaceFPS" help the most.
+      render: text
+  - type: input
+    id: server
+    attributes:
+      label: Server address (if it's about server detection)
+      placeholder: e.g. play.example.net
