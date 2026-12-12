@@ -55,12 +55,25 @@ public final class Mc {
     private static KeyMapping.Category category;
     //#endif
 
+    //#if MC >= 1.21.9
+    /** The "PlaceFPS" Controls category. NeoForge registers it through its key event instead of the vanilla list. */
+    public static KeyMapping.Category keyCategory() {
+        if (category == null) {
+            //#if NEOFORGE
+            //~ category = new KeyMapping.Category(id("main"));
+            //#else
+            category = KeyMapping.Category.register(id("main"));
+            //#endif
+        }
+        return category;
+    }
+    //#endif
+
     /** A PlaceFPS hotkey in the "PlaceFPS" Controls category, e.g. newKey("open", "key.keyboard.j"). */
     public static KeyMapping newKey(String name, String defaultKey) {
         int code = InputConstants.getKey(defaultKey).getValue();
         //#if MC >= 1.21.9
-        if (category == null) category = KeyMapping.Category.register(id("main"));
-        return new KeyMapping("key.placefps." + name, code, category);
+        return new KeyMapping("key.placefps." + name, code, keyCategory());
         //#else
         //~ return new KeyMapping("key.placefps." + name, code, "key.categories.placefps");
         //#endif

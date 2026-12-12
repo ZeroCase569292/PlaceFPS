@@ -1,0 +1,31 @@
+plugins { id 'java-library'; id 'net.neoforged.moddev.legacyforge' version '2.0.91' }
+def vp = new Properties()
+file("versions/${project.mc}.properties").withInputStream { vp.load(it) }
+vp.each { k, v -> project.ext.set(k, v) }
+apply from: "../../gradle-shared/preprocess.gradle"
+
+group = "dev.placefps"
+base { archivesName = "placefps" }
+
+def gen = layout.buildDirectory.dir("generated/pp").get().asFile
+preprocessInto(file("../../platform/java"), new File(gen, "java/platform"), project.minecraft_version, 'FORGE')
+preprocessInto(file("../../loader/forge/java"), new File(gen, "java/loader"), project.minecraft_version, 'FORGE')
+preprocessInto(file("../../loader/forge/resources"), new File(gen, "resources"), project.minecraft_version, 'FORGE')
+sourceSets.main.java.srcDirs = ["../../core/src/main/java", new File(gen, "java/platform"), new File(gen, "java/loader")]
+sourceSets.main.resources.srcDirs = ["../../common-resources", new File(gen, "resources")]
+
+tasks.withType(JavaCompile).configureEach { it.options.release = project.java_version as int; it.options.encoding = "UTF-8" }
+jar { from("../../LICENSE") { rename { "LICENSE_placefps" } } }
+
+version = "${project.mod_version}+forge-${project.minecraft_version}"
+java.toolchain.languageVersion = JavaLanguageVersion.of(project.java_version as int)
+legacyForge {
+	version = "${project.minecraft_version}-${project.forge_version}"
+	runs { client { client() } }
+	mods { placefps { sourceSet sourceSets.main } }
+}
+processResources {
+	def props = [version: project.mod_version, forge_version: project.forge_version.tokenize('.')[0], minecraft_version: project.minecraft_version]
+	inputs.properties props
+	filesMatching('META-INF/*.toml') { expand props }
+}

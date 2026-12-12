@@ -23,26 +23,69 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        loader: [fabric]
-        mc: ['1.20.1', '1.20.4', '1.20.6', '1.21.1', '1.21.4', '1.21.5', '1.21.8', '1.21.10', '1.21.11', '26.1.2', '26.2', '26.3']
+        include:
+          - { loader: fabric, project: fabric, mc: '1.20.1' }
+          - { loader: fabric, project: fabric, mc: '1.20.4' }
+          - { loader: fabric, project: fabric, mc: '1.20.6' }
+          - { loader: fabric, project: fabric, mc: '1.21.1' }
+          - { loader: fabric, project: fabric, mc: '1.21.4' }
+          - { loader: fabric, project: fabric, mc: '1.21.5' }
+          - { loader: fabric, project: fabric, mc: '1.21.8' }
+          - { loader: fabric, project: fabric, mc: '1.21.10' }
+          - { loader: fabric, project: fabric, mc: '1.21.11' }
+          - { loader: fabric, project: fabric, mc: '26.1.2' }
+          - { loader: fabric, project: fabric, mc: '26.2' }
+          - { loader: fabric, project: fabric, mc: '26.3' }
+          - { loader: neoforge, project: neoforge, mc: '1.20.4' }
+          - { loader: neoforge, project: neoforge, mc: '1.20.6' }
+          - { loader: neoforge, project: neoforge, mc: '1.21.1' }
+          - { loader: neoforge, project: neoforge, mc: '1.21.4' }
+          - { loader: neoforge, project: neoforge, mc: '1.21.5' }
+          - { loader: neoforge, project: neoforge, mc: '1.21.8' }
+          - { loader: neoforge, project: neoforge, mc: '1.21.10' }
+          - { loader: neoforge, project: neoforge, mc: '1.21.11' }
+          - { loader: neoforge, project: neoforge, mc: '26.1.2' }
+          - { loader: neoforge, project: neoforge, mc: '26.2' }
+          - { loader: neoforge, project: neoforge, mc: '26.3' }
+          - { loader: forge, project: forge-legacy, mc: '1.20.1' }
+          - { loader: forge, project: forge, mc: '1.20.4' }
+          - { loader: forge, project: forge, mc: '1.20.6' }
+          - { loader: forge, project: forge, mc: '1.21.1' }
+          - { loader: forge, project: forge, mc: '1.21.4' }
+          - { loader: forge, project: forge, mc: '1.21.5' }
+          - { loader: forge, project: forge, mc: '1.21.8' }
+          - { loader: forge, project: forge, mc: '1.21.10' }
+          - { loader: forge, project: forge, mc: '1.21.11' }
+          - { loader: forge, project: forge, mc: '26.1.2' }
+          - { loader: forge, project: forge, mc: '26.2' }
+          - { loader: forge, project: forge, mc: '26.3' }
     name: build ${{ matrix.loader }} ${{ matrix.mc }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
-        with: { java-version: '25', distribution: 'temurin' }
+        with:
+          distribution: 'temurin'
+          java-version: |
+            17
+            21
+            25
       - uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ matrix.loader }}-${{ matrix.mc }}-${{ hashFiles(format('targets/{0}/*.gradle', matrix.loader), format('targets/{0}/versions/{1}.properties', matrix.loader, matrix.mc)) }}
+          key: gradle-${{ matrix.project }}-${{ matrix.mc }}-${{ hashFiles(format('targets/{0}/*.gradle', matrix.project), format('targets/{0}/versions/{1}.properties', matrix.project, matrix.mc)) }}
       - name: build
-        working-directory: targets/${{ matrix.loader }}
+        working-directory: targets/${{ matrix.project }}
         run: chmod +x gradlew && ./gradlew build -Pmc=${{ matrix.mc }} --no-daemon --stacktrace
+      - name: list jars
+        run: ls -la targets/${{ matrix.project }}/build/libs/ ; find targets/${{ matrix.project }}/build -name "*.jar" -path "*libs*" | head
       - uses: actions/upload-artifact@v7
         with:
           name: placefps-${{ matrix.loader }}-${{ matrix.mc }}
-          path: targets/${{ matrix.loader }}/build/libs/*.jar
+          path: |
+            targets/${{ matrix.project }}/build/libs/*.jar
+            !targets/${{ matrix.project }}/build/libs/*-sources.jar
 
   ingame-fabric:
     needs: core-tests
@@ -95,6 +138,12 @@ jobs:
           - { loader: fabric, mc: '1.20.1', java: '17', fabric_api: '0.92.13' }
           - { loader: fabric, mc: '1.21.4', java: '21', fabric_api: '0.119.4' }
           - { loader: fabric, mc: '26.3', java: '25', fabric_api: '0.169.0' }
+          - { loader: neoforge, mc: '1.20.4', java: '17' }
+          - { loader: neoforge, mc: '1.21.4', java: '21' }
+          - { loader: neoforge, mc: '26.3', java: '25' }
+          - { loader: forge, mc: '1.20.1', java: '17' }
+          - { loader: forge, mc: '1.21.4', java: '21' }
+          - { loader: forge, mc: '26.3', java: '25' }
     name: in-game ${{ matrix.loader }} ${{ matrix.mc }}
     steps:
       - uses: actions/setup-java@v5
