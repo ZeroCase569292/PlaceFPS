@@ -57,6 +57,20 @@ public final class MainScreenUi {
 
     public boolean closeRequested() { return closeRequested; }
 
+    /** Used by the in-game self-test: shows tab 0..3 (Profiles, This place, Performance, Settings). */
+    public void showTab(int i) {
+        tab = Tab.values()[Math.floorMod(i, Tab.values().length)];
+        sub = Sub.NONE;
+        modal = Modal.NONE;
+    }
+
+    /** Used by the in-game self-test: opens the profile editor (with the smart optimizer card) for a profile. */
+    public void showEditor(Profile p) {
+        tab = Tab.PROFILES;
+        modal = Modal.NONE;
+        openEdit(p);
+    }
+
     /** Escape pressed. Returns true if the UI handled it (the screen should stay open). */
     public boolean onEscape() {
         if (ui.isCapturing() || ui.isTyping()) return false; // Ui consumes it itself via keyPressed

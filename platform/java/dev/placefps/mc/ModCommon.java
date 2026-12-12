@@ -21,6 +21,7 @@ public final class ModCommon {
     private static Supplier<GamePlatform> platformFactory;
     private static long lastFrameNanos;
     private static int ticksWithoutFrames;
+    static int hudCalls;
 
     /** Call from the loader's client setup. Hotkeys must then be registered by the loader. */
     public static void setup(Supplier<GamePlatform> factory) {
@@ -63,6 +64,7 @@ public final class ModCommon {
         while (swapKey.consumeClick()) mod.swapHotkey();
         if (mc.level != null) mod.onDimension(Mc.dimensionId(mc.level));
         mod.onTick();
+        SelfTest.onTick(mod);
         if (System.nanoTime() - lastFrameNanos > 5_000_000_000L && ++ticksWithoutFrames == 200) {
             mod.platform.log("Warning: no frames reported for 10 s; FPS features need the frame hook");
         }
@@ -81,6 +83,7 @@ public final class ModCommon {
     public static void renderHud(GfxImpl g) {
         PlaceFps mod = PlaceFps.get();
         if (mod == null) return;
+        hudCalls++;
         long t0 = System.nanoTime();
         Hud.render(mod, g, g.width(), g.height(), false);
         mod.addOwnNanos(System.nanoTime() - t0);

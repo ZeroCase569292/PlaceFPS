@@ -81,3 +81,51 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: 'ingame-fabric-${{ matrix.mc }}', path: out/ }
+
+  # Real launcher-installed game + loader + the release jar, in a fresh singleplayer world.
+  # The PlaceFPS self-test (-Dplacefps.selftest=true) drives the mod and fails the job on any failed check.
+  runtime:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { loader: fabric, mc: '1.20.1', java: '17', fabric_api: '0.92.13' }
+          - { loader: fabric, mc: '1.21.4', java: '21', fabric_api: '0.119.4' }
+          - { loader: fabric, mc: '26.3', java: '25', fabric_api: '0.169.0' }
+    name: in-game ${{ matrix.loader }} ${{ matrix.mc }}
+    steps:
+      - uses: actions/setup-java@v5
+        with: { java-version: '${{ matrix.java }}', distribution: 'temurin' }
+      - uses: actions/download-artifact@v5
+        with: { name: 'placefps-${{ matrix.loader }}-${{ matrix.mc }}', path: dl }
+      - name: stage jar
+        run: |
+          mkdir -p run/mods
+          ls dl
+          for f in dl/*.jar; do case "$f" in *-sources.jar) ;; *) cp "$f" run/mods/ ;; esac; done
+          ls run/mods
+      - uses: headlesshq/mc-runtime-test@5.0.0
+        with:
+          mc: ${{ matrix.mc }}
+          modloader: ${{ matrix.loader }}
+          regex: .*
+          mc-runtime-test: ${{ matrix.loader }}
+          java: ${{ matrix.java }}
+          fabric-api: ${{ matrix.fabric_api || 'none' }}
+          headlessmc-command: --jvm "-Djava.awt.headless=true -Dplacefps.selftest=true"
+      - name: self-test result
+        if: always()
+        run: |
+          cat run/config/placefps-selftest.txt || { echo "self-test never finished"; grep -i "placefps\|exception" run/logs/latest.log | tail -80; exit 1; }
+          grep -q "SELFTEST PASSED" run/config/placefps-selftest.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: 'runtime-${{ matrix.loader }}-${{ matrix.mc }}'
+          path: |
+            run/logs/
+            run/config/placefps*
+            run/crash-reports/

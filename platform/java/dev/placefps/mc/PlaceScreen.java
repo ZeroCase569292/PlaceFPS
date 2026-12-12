@@ -19,6 +19,8 @@ public final class PlaceScreen extends Screen {
         this.ui.ui.clipboardSet = s -> Minecraft.getInstance().keyboardHandler.setClipboard(s);
     }
 
+    MainScreenUi ui() { return ui; }
+
     //#if MC >= 26.1
     @Override
     public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
