@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import dev.placefps.core.LiveTuning;
 import dev.placefps.core.Optimizer;
+import dev.placefps.core.PlaceFps;
 import dev.placefps.core.Platform;
 import dev.placefps.core.Reflect;
 import dev.placefps.core.ServerDetector;
@@ -326,12 +327,31 @@ public final class GamePlatform implements Platform {
             if (!warnedTabList) log("Could not read tab list or boss bars: " + e);
             warnedTabList = true;
         }
+        if (s.bossBars.isEmpty() && s.tabList.isEmpty()) warnedTabList = true;
         return s;
     }
 
     private static boolean warnedTabList;
 
+    /** Finds the value of a field of the given type in owner, or one level down (26.x moved HUD parts into a Hud object). */
     private static Object fieldOfType(Object owner, Class<?> type) throws IllegalAccessException {
+        Object direct = directFieldOfType(owner, type);
+        if (direct != null || owner == null) return direct;
+        for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                if (!f.getType().getName().startsWith("net.minecraft.")) continue;
+                f.setAccessible(true);
+                Object inner = f.get(owner);
+                Object found = inner == null ? null : directFieldOfType(inner, type);
+                if (found != null) return found;
+            }
+        }
+        if (!warnedTabList) PlaceFps.log("Server hints: " + type.getSimpleName() + " not found, skipping it");
+        return null;
+    }
+
+    private static Object directFieldOfType(Object owner, Class<?> type) throws IllegalAccessException {
         if (owner == null) return null;
         for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (java.lang.reflect.Field f : c.getDeclaredFields()) {
