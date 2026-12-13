@@ -1,66 +1,66 @@
 # PlaceFPS
 
-I got tired of changing my settings every time I switched servers. Low render distance and my PvP keybinds for Bed Wars, nice graphics for my survival world, then back again. PlaceFPS does that for you.
+Every time I hopped from Bed Wars to my survival world I had to redo my settings. Render distance down, PvP binds on, then all of it back again later. Got old fast, so I made this.
 
-You set up a profile once, and it switches by itself when you join a server, open a world or go to another dimension.
+You set a profile up once and PlaceFPS swaps it in by itself when you join a server, load a world or change dimension.
 
-## What it does
+## What's in it
 
-**Switches by place.** Tie a profile to a server, a singleplayer world, or a single dimension. Want the Nether to run lighter than the Overworld? Done.
+**Profiles per place.** Link one to a server, a world, or just one dimension. Nether lagging? Give it its own lighter profile.
 
-**Figures out the server type.** Join a server you've never set up and PlaceFPS reads what's on screen: the scoreboard, tab list, boss bars and server name. "BED WARS" or "Kills" means PvP, "SMP" or "Balance" means survival. It switches and tells you why in the corner, like *Detected PvP server: scoreboard says "BED WARS"*. It even reads the fancy small-caps fonts a lot of servers use. You pick which profile each type gets, or turn it off.
+**Guesses the server type.** On a server you haven't set up yet, it looks at the scoreboard, tab list, boss bars and server name. Stuff like "BED WARS" or "Kills" means PvP, "SMP" or "Balance" means survival. It tells you in the corner what it picked and why. It can read those small-caps fonts servers love, too. You choose which profile each type gets, or just turn it off.
 
-**A profile is your whole setup:**
-- Render distance, graphics, particles, clouds, brightness, FOV, GUI scale, max FPS, VSync
-- **All your keybinds**
-- Resource packs (it only reloads if the packs actually change)
-- Shaders on or off, if you have Iris
-- Chat size and every volume slider
-- A target FPS it gently holds (render distance first, then entities, then particles)
+**What a profile saves:**
+- render distance, graphics, particles, clouds, brightness, FOV, GUI scale, max FPS, vsync
+- all your keybinds
+- resource packs (only reloads when they're actually different)
+- shaders on or off, if you use Iris
+- chat size and all the volume sliders
+- a target FPS it slowly works toward (render distance first, then entities, then particles)
 
-**Sets up profiles for your PC.** The optimizer looks at your graphics card, CPU, RAM and the FPS you really get, then picks settings. It shows every change and why, and you can undo it. Nothing about your PC leaves your computer.
+**Optimizer.** Looks at your GPU, CPU, RAM and the FPS you're really getting, then picks settings. You see every change and can undo it. None of that info leaves your PC.
 
-**Shows you if it helped.** After a switch it measures and shows something like *Regular: 16 -> 28 FPS (+81%)*.
+**FPS check.** After a switch it shows how it went, something like *Regular: 16 → 30 FPS*.
 
-**Laptop mode.** Unplug and it moves to your battery profile, plug back in and it goes back. A desktop PC with no battery is never treated as on battery.
+**Laptop mode.** Unplug and it flips to your battery profile, plug back in and it flips back. A desktop with no battery never triggers it.
 
-**Lag-spike saver.** During a real FPS drop it lowers render distance for a bit, then puts it back. It won't flicker back and forth, and you can make it gentler or turn it off.
+**Lag spikes.** When your FPS really tanks it drops render distance for a bit and puts it back after. It won't bounce back and forth, and you can make it gentler or turn it off.
 
-**The small stuff:**
-- 5 profiles ready to go: PvP, Regular, Pretty, Recording, Laptop
-- Make your own, rename, copy, delete, or save your current settings in one click
-- Your original settings are backed up before anything changes, plus a one-click Undo
-- FPS graph in the menu, and an optional small one on your HUD
-- Share a profile with a friend as a code
-- Warns you about keybind conflicts
-- **J** opens it, **K** swaps between two profiles (you can rebind both)
+**Other bits:**
+- comes with PvP, Regular, Pretty, Recording and Laptop profiles
+- make your own, rename, copy, delete, or save what you've got right now
+- backs up your original settings first, and there's an Undo button
+- FPS graph in the menu, plus an optional little one on your HUD
+- share a profile with a friend as a code
+- warns you when keybinds clash
+- J opens it, K swaps profiles (you can rebind both)
 
-## Real numbers
+## Numbers
 
-I tested on a GitHub test machine with **no graphics card at all**, same world, same spot:
+Tested on a GitHub test machine with no graphics card, same world, same spot:
 
 | Settings | FPS |
 |---|---|
-| Minecraft's defaults | 16 |
+| Minecraft defaults | 16 |
 | PlaceFPS "Balanced" | 30 |
 
-PlaceFPS itself is light: 0.08 ms per frame on 26.3, and under 0.5 ms on every version tested. Your results depend on your PC. PlaceFPS doesn't change how Minecraft renders, it picks better settings for your hardware, so it should sit fine next to Sodium and other performance mods. I haven't tested that combo yet, though.
+The mod itself takes about 0.08 ms a frame on 26.3 and stayed under 0.5 ms on every version tested. Your PC will give different numbers. It only picks settings and doesn't touch rendering, so it should be fine next to Sodium and mods like it, but I haven't tried that combo yet.
 
 ## Fair play
 
-No macros, no autoclicker, no cheats. It only changes your own options, the same ones you could change yourself in the settings menu. It gives you nothing a normal player couldn't set by hand.
+No macros, no autoclicker, nothing sketchy. It only changes options you could change yourself in the settings menu.
 
 ## Versions
 
-Fabric, Forge and NeoForge, Minecraft 1.20.1 to 26.3. Every file is tested by starting the real game with that loader and version. The Fabric version needs Fabric API. Iris is optional.
+Fabric, Forge and NeoForge, 1.20.1 to 26.3. Every file got launched in the real game before it went up here. Fabric needs Fabric API. Iris is optional.
 
-Not tested yet: switching Iris shaders on and off, and a real laptop being unplugged. If you try either, let me know how it goes.
+Not tested yet: Iris shaders switching on and off, and a real laptop getting unplugged. If you try either, let me know how it goes.
 
-Your settings are saved in `config/placefps.json`. The same file works on every loader, so you can copy it between setups.
+Your settings live in `config/placefps.json`, and the same file works on every loader.
 
-## Found a bug? Got an idea?
+## Bugs and ideas
 
-Report it on [GitHub Issues](https://github.com/ZeroCase569292/PlaceFPS/issues). If a server gets detected wrong, tell me the address and what kind of server it is, and I'll teach PlaceFPS about it.
+Post them on [GitHub Issues](https://github.com/ZeroCase569292/PlaceFPS/issues). If it guesses a server wrong, send me the IP and what kind of server it is and I'll add it.
 
 ---
 
